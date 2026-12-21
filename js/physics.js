@@ -111,10 +111,10 @@ export class FlightPhysics {
   }
 
   getAtmosphereDensity(alt) {
-    if (alt <= 120) return 1.0;
-    if (alt >= PHYSICS.OUTER_SPACE_ALT) return 0.22;
-    const t = (alt - 120) / (PHYSICS.OUTER_SPACE_ALT - 120);
-    return Math.max(0.22, 1.0 - 0.78 * Math.pow(t, 0.9));
+    if (alt <= PHYSICS.DAY_END_ALT) return 1.0;
+    if (alt >= PHYSICS.OUTER_SPACE_ALT) return 0.16;
+    const t = (alt - PHYSICS.DAY_END_ALT) / (PHYSICS.OUTER_SPACE_ALT - PHYSICS.DAY_END_ALT);
+    return Math.max(0.16, 1.0 - 0.84 * Math.pow(t, 0.85));
   }
 
   getSpaceFactor(alt) {
@@ -237,11 +237,7 @@ export class FlightPhysics {
       this.vy *= dragFactor;
     }
 
-    // Soft orbital ceiling so the kiwi can surf along outer space without vanishing off-screen
-    if (this.y > PHYSICS.MAX_ALTITUDE) {
-      this.y = PHYSICS.MAX_ALTITUDE;
-      if (this.vy > 0) this.vy *= 0.82;
-    }
+    // No artificial altitude ceiling! Fly freely into deep space as high as momentum & rockets carry you.
 
     // Prevent flying backwards behind the cliff
     if (this.vx < -4) this.vx = -4;

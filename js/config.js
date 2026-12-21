@@ -1,11 +1,12 @@
-// Game configuration: Countries, Upgrades, Achievements, Physics constants
+// Game configuration: Countries, Upgrades, Achievements, Physics constants (v2 - zero emojis, no altitude cap)
 
 export const PHYSICS = {
   GRAVITY: 14.5,
-  SPACE_START_ALT: 340,     // Stratosphere begins
-  OUTER_SPACE_ALT: 680,     // Full outer space (low gravity, stars)
-  MIN_SPACE_GRAVITY: 0.36,  // Multiplier in deep space
-  MAX_ALTITUDE: 1150,       // Soft orbital ceiling
+  DAY_END_ALT: 260,         // Bright sunlit daytime sky below 260m
+  SPACE_START_ALT: 520,     // Stratosphere deepens & stars appear
+  OUTER_SPACE_ALT: 1100,    // Full outer space & planets
+  DEEP_SPACE_ALT: 2200,     // Deep cosmos with gas giants & nebulae
+  MIN_SPACE_GRAVITY: 0.30,  // Low gravity in outer space (no artificial ceiling!)
   PIXELS_PER_METER: 11,     // Base scale before dynamic camera zoom
   FIXED_DT: 1 / 60,
   CASH_PER_METER: 0.24,     // Base cash earned per meter flown
@@ -16,7 +17,6 @@ export const COUNTRIES = [
   {
     id: 'nz',
     name: 'Neuseeland',
-    flag: '🇳🇿',
     startDist: 0,
     bonus: 0,
     water: false,
@@ -30,7 +30,6 @@ export const COUNTRIES = [
   {
     id: 'pacific',
     name: 'Südsee',
-    flag: '🏝️',
     startDist: 380,
     bonus: 85,
     water: true,
@@ -44,7 +43,6 @@ export const COUNTRIES = [
   {
     id: 'australia',
     name: 'Australien',
-    flag: '🇦🇺',
     startDist: 950,
     bonus: 180,
     water: false,
@@ -58,7 +56,6 @@ export const COUNTRIES = [
   {
     id: 'japan',
     name: 'Japan',
-    flag: '🇯🇵',
     startDist: 1900,
     bonus: 350,
     water: false,
@@ -72,7 +69,6 @@ export const COUNTRIES = [
   {
     id: 'europe',
     name: 'Europa',
-    flag: '🇪🇺',
     startDist: 3200,
     bonus: 600,
     water: false,
@@ -86,7 +82,6 @@ export const COUNTRIES = [
   {
     id: 'atlantic',
     name: 'Atlantik',
-    flag: '🌊',
     startDist: 4800,
     bonus: 950,
     water: true,
@@ -100,7 +95,6 @@ export const COUNTRIES = [
   {
     id: 'newyork',
     name: 'New York, USA',
-    flag: '🗽',
     startDist: 6600,
     bonus: 1500,
     water: false,
@@ -114,7 +108,6 @@ export const COUNTRIES = [
   {
     id: 'spacecenter',
     name: 'Space Center USA',
-    flag: '🚀',
     startDist: 8500,
     bonus: 2500,
     water: false,
@@ -133,7 +126,7 @@ export const UPGRADES = {
   launcher: {
     id: 'launcher',
     title: 'Abschuss',
-    icon: '💣',
+    iconKey: 'up_launcher',
     desc: 'Startgeschwindigkeit von der Klippe',
     tiers: [
       { name: 'Anlauf & Sprung', cost: 0, speed: 17, info: 'Reine Beinkraft' },
@@ -147,7 +140,7 @@ export const UPGRADES = {
   glider: {
     id: 'glider',
     title: 'Fluggerät',
-    icon: '🪁',
+    iconKey: 'up_glider',
     desc: 'Auftrieb, Gleitflug & Steuerung',
     tiers: [
       { name: 'Nur Federn', cost: 0, lift: 0.12, drag: 0.022, turn: 1.8, info: 'Kiwis sind halt rund...' },
@@ -161,21 +154,21 @@ export const UPGRADES = {
   booster: {
     id: 'booster',
     title: 'Antrieb',
-    icon: '🚀',
+    iconKey: 'up_booster',
     desc: 'Schubkraft beim Boosten in der Luft',
     tiers: [
       { name: 'Kein Antrieb', cost: 0, thrust: 0, info: 'Noch ohne Schub' },
       { name: 'Knallfrösche', cost: 55, thrust: 13, info: 'Kleine Schub-Stöße' },
       { name: 'Silvesterraketen', cost: 160, thrust: 18, info: 'Zischt ordentlich!' },
       { name: 'Doppel-Rakete', cost: 390, thrust: 24, info: 'Starker Steigflug' },
-      { name: 'Turbo-Jetpack', cost: 850, thrust: 32, info: 'Ab in die Stratosphäre' },
-      { name: 'Raumfahrt-Triebwerk', cost: 1800, thrust: 43, info: 'Bis in den Weltraum!' }
+      { name: 'Turbo-Jetpack', cost: 850, thrust: 33, info: 'Ab in die Stratosphäre' },
+      { name: 'Raumfahrt-Triebwerk', cost: 1800, thrust: 45, info: 'Bis tief in den Weltraum!' }
     ]
   },
   fuel: {
     id: 'fuel',
     title: 'Treibstoff',
-    icon: '⛽',
+    iconKey: 'up_fuel',
     desc: 'Wie lange dein Booster brennt',
     tiers: [
       { name: 'Mini-Tank', cost: 0, maxFuel: 1.8, info: '1,8 Sek. Boost' },
@@ -183,13 +176,13 @@ export const UPGRADES = {
       { name: 'Benzin-Kanister', cost: 130, maxFuel: 4.0, info: '4,0 Sek. Boost' },
       { name: 'Kerosin-Tank', cost: 310, maxFuel: 5.5, info: '5,5 Sek. Boost' },
       { name: 'Nitro-Speicher', cost: 680, maxFuel: 7.4, info: '7,4 Sek. Boost' },
-      { name: 'Raketen-Tank', cost: 1350, maxFuel: 9.8, info: '9,8 Sek. Boost!' }
+      { name: 'Raketen-Tank', cost: 1350, maxFuel: 10.2, info: '10,2 Sek. Boost!' }
     ]
   },
   cliff: {
     id: 'cliff',
     title: 'Klippe & Aero',
-    icon: '🏔️',
+    iconKey: 'up_cliff',
     desc: 'Höhere Startklippe & weniger Luftwiderstand',
     tiers: [
       { name: 'Kleine Klippe', cost: 0, height: 14, aero: 1.0, info: '14 m Starthöhe' },
@@ -203,7 +196,7 @@ export const UPGRADES = {
   bounce: {
     id: 'bounce',
     title: 'Sprung-Extras',
-    icon: '🦘',
+    iconKey: 'up_bounce',
     desc: 'Abprallen statt sofort abstürzen',
     tiers: [
       { name: 'Bauchklatscher', cost: 0, bounces: 0, restitution: 0.18, info: 'Kein Abprallen' },
@@ -218,20 +211,20 @@ export const UPGRADES = {
 export const UPGRADE_ORDER = ['launcher', 'glider', 'booster', 'fuel', 'cliff', 'bounce'];
 
 export const ACHIEVEMENTS = [
-  { id: 'first_flight', title: 'Erster Hüpfer', desc: 'Absolviere deinen allerersten Flug', reward: 25, icon: '🐣' },
-  { id: 'kamikaze', title: 'Kamikaze!', desc: 'Stürze mit über 25 m/s kopfüber ab', reward: 50, icon: '💥' },
-  { id: 'frigate_bird', title: 'Fregattvogel', desc: 'Fliege über 500 Meter weit', reward: 80, icon: '🐦' },
-  { id: 'loop_1', title: 'Looping-König', desc: 'Schaffe einen 360°-Looping in der Luft', reward: 75, icon: '🔄' },
-  { id: 'loop_3', title: 'Kunstflieger', desc: 'Schaffe 3 Loopings in einem einzigen Flug', reward: 220, icon: '🎪' },
-  { id: 'balloon_hop', title: 'Ballon-Hüpfer', desc: 'Pralle an einem Heißluftballon ab', reward: 60, icon: '🎈' },
-  { id: 'fuel_saver', title: 'In letzter Sekunde', desc: 'Sammle einen Treibstoff-Kanister in der Luft', reward: 65, icon: '⛽' },
-  { id: 'cloud_nine', title: 'Über den Wolken', desc: 'Erreiche eine Höhe von 200 Metern', reward: 120, icon: '☁️' },
-  { id: 'stratosphere', title: 'Stratosphäre', desc: 'Erreiche 400 Meter Höhe', reward: 250, icon: '🌌' },
-  { id: 'outer_space', title: 'Weltraum-Kiwi!', desc: 'Fliege bis ins Weltall (700 Meter Höhe)', reward: 500, icon: '🪐' },
-  { id: 'supersonic', title: 'Überschall-Kiwi', desc: 'Erreiche eine Geschwindigkeit von 110 m/s', reward: 300, icon: '⚡' },
-  { id: 'australia', title: 'G\'day Mate!', desc: 'Erreiche Australien (950 m)', reward: 150, icon: '🦘' },
-  { id: 'europe', title: 'Bonjour Europa', desc: 'Erreiche Europa (3.200 m)', reward: 350, icon: '🗼' },
-  { id: 'new_york', title: 'New York, New York!', desc: 'Erreiche die Skyline von New York (6.600 m)', reward: 750, icon: '🗽' },
-  { id: 'space_shuttle', title: 'Space Shuttle Pilot', desc: 'Erreiche das Space Center bei 8.500 m!', reward: 1500, icon: '🚀' },
-  { id: 'maxed_out', title: 'Volle Ausrüstung', desc: 'Kaufe alle maximalen Upgrades im Shop', reward: 1000, icon: '👑' }
+  { id: 'first_flight', title: 'Erster Hüpfer', desc: 'Absolviere deinen allerersten Flug', reward: 25 },
+  { id: 'kamikaze', title: 'Kamikaze!', desc: 'Stürze mit über 25 m/s kopfüber ab', reward: 50 },
+  { id: 'frigate_bird', title: 'Fregattvogel', desc: 'Fliege über 500 Meter weit', reward: 80 },
+  { id: 'loop_1', title: 'Looping-König', desc: 'Schaffe einen 360°-Looping in der Luft', reward: 75 },
+  { id: 'loop_3', title: 'Kunstflieger', desc: 'Schaffe 3 Loopings in einem einzigen Flug', reward: 220 },
+  { id: 'balloon_hop', title: 'Ballon-Hüpfer', desc: 'Pralle an einem Heißluftballon ab', reward: 60 },
+  { id: 'fuel_saver', title: 'In letzter Sekunde', desc: 'Sammle einen Treibstoff-Kanister in der Luft', reward: 65 },
+  { id: 'cloud_nine', title: 'Über den Wolken', desc: 'Erreiche eine Höhe von 250 Metern', reward: 120 },
+  { id: 'stratosphere', title: 'Stratosphäre', desc: 'Erreiche 600 Meter Höhe', reward: 250 },
+  { id: 'outer_space', title: 'Weltraum-Kiwi!', desc: 'Fliege bis ins Weltall (1.200 Meter Höhe)', reward: 500 },
+  { id: 'supersonic', title: 'Überschall-Kiwi', desc: 'Erreiche eine Geschwindigkeit von 110 m/s', reward: 300 },
+  { id: 'australia', title: 'G\'day Mate!', desc: 'Erreiche Australien (950 m)', reward: 150 },
+  { id: 'europe', title: 'Bonjour Europa', desc: 'Erreiche Europa (3.200 m)', reward: 350 },
+  { id: 'new_york', title: 'New York, New York!', desc: 'Erreiche die Skyline von New York (6.600 m)', reward: 750 },
+  { id: 'space_shuttle', title: 'Space Shuttle Pilot', desc: 'Erreiche das Space Center bei 8.500 m!', reward: 1500 },
+  { id: 'maxed_out', title: 'Volle Ausrüstung', desc: 'Kaufe alle maximalen Upgrades im Shop', reward: 1000 }
 ];

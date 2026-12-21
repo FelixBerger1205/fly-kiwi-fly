@@ -16,7 +16,6 @@ const world = new World();
 const audio = new SoundEngine(save.settings);
 const controls = new Controls(save.settings, () => writeSave(save));
 
-// App state: 'INTRO' | 'MENU' | 'PLAYING' | 'SUMMARY' | 'SHOP' | 'ACH' | 'VICTORY'
 let appState = 'MENU';
 let paused = false;
 let stateBeforeSettings = 'MENU';
@@ -36,7 +35,6 @@ const ui = new UIController({
   },
   async onStartFlight() {
     audio.unlock();
-    // Automatically request iOS tilt permission inside the user's "FLIEGEN!" tap if still pending
     if (save.settings.tiltEnabled && controls.needsPermission && controls.permissionState === 'prompt') {
       await controls.requestTiltPermission();
     }
@@ -73,13 +71,12 @@ const ui = new UIController({
     save.money -= next.cost;
     save.upgrades[key] = lv + 1;
 
-    // Check if maxed_out achievement just unlocked
     const newly = evaluateAchievements(save, null);
     writeSave(save);
     audio.playBuy();
     if (newly.length > 0) {
       audio.playAchievement();
-      ui.showToast(`🏆 ${newly[0].title} (+$${newly[0].reward})`);
+      ui.showToast(`${newly[0].title} (+$${newly[0].reward})`, 'trophy');
     }
     ui.showShop(save);
   },
@@ -120,21 +117,21 @@ const ui = new UIController({
     audio.unlock();
     const ok = await controls.requestTiltPermission();
     if (ok) {
-      ui.showToast('📱 Neigungssteuerung aktiviert!');
+      ui.showToast('Neigungssteuerung aktiviert!', 'phoneTilt');
     } else {
-      ui.showToast('Sensor konnte nicht aktiviert werden (HTTPS nötig).');
+      ui.showToast('Sensor konnte nicht aktiviert werden (HTTPS nötig).', 'phoneTilt');
     }
     if (appState === 'MENU') ui.showMenu(save, controls);
     ui.updateSettingsLive(controls);
   },
   onCalibrateTilt() {
     controls.calibrateZero();
-    ui.showToast('🎯 Aktuelle Haltung als Nullpunkt gespeichert!');
+    ui.showToast('Aktuelle Haltung als Nullpunkt gespeichert!', 'target');
     ui.updateSettingsLive(controls);
   },
   onResetCalibration() {
     controls.resetCalibration();
-    ui.showToast('Kalibrierung zurückgesetzt.');
+    ui.showToast('Kalibrierung zurückgesetzt.', 'target');
     ui.updateSettingsLive(controls);
   },
   onSettingChange(key, value) {
@@ -184,7 +181,6 @@ function startFlight() {
   ui.showFlightHUD(save, controls);
 }
 
-// Tap anywhere on canvas to launch during AIMING phase, or Spacebar on desktop
 canvas.addEventListener('pointerdown', () => {
   audio.unlock();
   if (appState === 'PLAYING' && !paused && physics.phase === 'AIMING') {
@@ -230,20 +226,20 @@ function handlePhysicsEvents(events) {
       } else if (ev.kind === 'star') {
         audio.playCoin(true);
         renderer.spawnBurst(ev.x, ev.y, 14, 'spark');
-        renderer.spawnPopup(`⭐ +$${ev.value}`, ev.x, ev.y + 3, '#fff066', 1.1);
+        renderer.spawnPopup(`STERN +$${ev.value}`, ev.x, ev.y + 3, '#fff066', 1.1);
       } else if (ev.kind === 'fuel') {
         audio.playFuel();
         renderer.spawnBurst(ev.x, ev.y, 10, 'spark');
-        renderer.spawnPopup('⛽ TREIBSTOFF!', ev.x, ev.y + 2, '#ff8a80', 1.0);
+        renderer.spawnPopup('TREIBSTOFF +35%', ev.x, ev.y + 2, '#ff8a80', 1.0);
       } else if (ev.kind === 'updraft') {
         audio.playUpdraft();
         renderer.spawnBurst(ev.x, ev.y, 12, 'updraft');
-        renderer.spawnPopup('▲ AUFWIND!', ev.x, ev.y + 2, '#80f0ff', 1.0);
+        renderer.spawnPopup('AUFWIND!', ev.x, ev.y + 2, '#80f0ff', 1.0);
       } else if (ev.kind === 'balloon') {
         audio.playBalloon();
         renderer.addShake(6);
         renderer.spawnBurst(ev.x, ev.y, 14, 'confetti');
-        renderer.spawnPopup(`🎈 BOUNCE +$${ev.value}`, ev.x, ev.y + 3, '#ff80ab', 1.1);
+        renderer.spawnPopup(`BOUNCE +$${ev.value}`, ev.x, ev.y + 3, '#ff80ab', 1.1);
       }
     } else if (ev.type === 'stunt') {
       audio.playStunt();
@@ -266,7 +262,7 @@ function handlePhysicsEvents(events) {
     } else if (ev.type === 'goal') {
       audio.playVictory();
       renderer.spawnBurst(ev.x, ev.y, 40, 'confetti');
-      renderer.spawnPopup('🚀 SPACE SHUTTLE ERREICHT!', ev.x, ev.y + 6, '#ffe066', 1.35);
+      renderer.spawnPopup('SPACE SHUTTLE ERREICHT!', ev.x, ev.y + 6, '#ffe066', 1.35);
     } else if (ev.type === 'finished') {
       onFlightFinished(ev);
     }
@@ -303,14 +299,12 @@ function onFlightFinished(summary) {
   }
 }
 
-// Register Service Worker for Offline PWA support
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 
-// Initial Screen
 ui.checkOrientation();
 if (!save.introSeen) {
   appState = 'INTRO';
@@ -321,7 +315,6 @@ if (!save.introSeen) {
   openMenu();
 }
 
-// Main 60 FPS Loop
 let lastTime = performance.now();
 function loop(now) {
   const rawDt = (now - lastTime) / 1000;
@@ -335,14 +328,13 @@ function loop(now) {
     const pitchInput = controls.getPitchInput();
     const boostPressed = controls.isBoostPressed();
     physics.update(dt, pitchInput, boostPressed, world, save.countriesReached);
-    world.update(dt, physics.x);
+    world.update(dt, physics.x, physics.y);
     audio.setRocketActive(physics.isBoosting && physics.phase === 'FLYING');
     handlePhysicsEvents(physics.consumeEvents());
     renderer.update(dt, physics);
     ui.updateFlightHUD(physics, save, controls);
     renderer.render(physics, world, false);
   } else {
-    // Gentle animated backdrop on Menu / Intro / Modals
     world.time += dt;
     renderer.time += dt;
     renderer.camX = 18 + Math.sin(renderer.time * 0.25) * 14;

@@ -34,6 +34,36 @@ html, body {
   display: none !important;
 }
 
+/* Custom Hand-Drawn SVG Icons */
+.svg-ico {
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.svg-ico-xl {
+  width: 58px;
+  height: 58px;
+}
+
+[data-ico] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title-with-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.portrait-ico {
+  margin-bottom: 8px;
+}
+
 /* Overlays */
 .overlay {
   position: absolute;
@@ -70,12 +100,6 @@ html, body {
   text-align: center;
 }
 
-.big-emoji {
-  font-size: 3.1rem;
-  line-height: 1.1;
-  margin-bottom: 6px;
-}
-
 h1, h2, h3 {
   margin: 0 0 8px 0;
   font-weight: 900;
@@ -97,7 +121,7 @@ h1, h2, h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .btn:active {
@@ -113,7 +137,7 @@ h1, h2, h3 {
 
 .btn-launch {
   background: linear-gradient(180deg, #ff793f 0%, #e53935 100%);
-  font-size: 1.18rem;
+  font-size: 1.16rem;
   padding: 13px 28px;
 }
 
@@ -177,7 +201,7 @@ h1, h2, h3 {
 
 /* Main Menu */
 #menu-overlay {
-  background: linear-gradient(180deg, rgba(16, 62, 130, 0.35) 0%, rgba(16, 42, 85, 0.55) 100%);
+  background: linear-gradient(180deg, rgba(16, 62, 130, 0.28) 0%, rgba(16, 42, 85, 0.48) 100%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -227,6 +251,9 @@ h1, h2, h3 {
   font-weight: 900;
   font-size: 0.92rem;
   box-shadow: 0 3px 0 #2c1810;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .tilt-banner {
@@ -305,6 +332,9 @@ h1, h2, h3 {
   font-weight: 900;
   color: #2c1810;
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .hud-center {
@@ -313,7 +343,7 @@ h1, h2, h3 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .country-chip {
@@ -323,6 +353,9 @@ h1, h2, h3 {
   font-size: 0.82rem;
   padding: 3px 12px;
   border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .world-track {
@@ -346,15 +379,27 @@ h1, h2, h3 {
   top: 50%;
   left: 0%;
   transform: translate(-50%, -50%);
-  font-size: 0.95rem;
+  width: 22px;
+  height: 22px;
+}
+
+.world-track-kiwi .svg-ico {
+  width: 22px;
+  height: 22px;
 }
 
 .track-end {
   position: absolute;
-  right: -6px;
+  right: -10px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 0.88rem;
+  width: 20px;
+  height: 20px;
+}
+
+.track-end .svg-ico {
+  width: 20px;
+  height: 20px;
 }
 
 .hud-right {
@@ -368,6 +413,9 @@ h1, h2, h3 {
   font-weight: 900;
   font-size: 0.95rem;
   background: #ffe082;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 /* Tilt mini indicator */
@@ -429,13 +477,15 @@ h1, h2, h3 {
   border: 2px solid #2c1810;
   border-radius: 10px;
   padding: 4px 8px;
-  width: 132px;
+  width: 138px;
 }
 
 .fuel-label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: #fff;
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   font-weight: 900;
   margin-bottom: 3px;
 }
@@ -498,17 +548,18 @@ h1, h2, h3 {
   border: 3px solid #2c1810;
   background: rgba(255, 253, 245, 0.86);
   color: #2c1810;
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   font-weight: 900;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   box-shadow: 0 4px 0 #2c1810;
   touch-action: none;
 }
 
-.touch-btn span {
+.touch-btn .touch-lbl {
   font-size: 0.62rem;
 }
 
@@ -531,18 +582,19 @@ h1, h2, h3 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   box-shadow: 0 6px 0 #2c1810, 0 8px 20px rgba(0, 0, 0, 0.35);
   touch-action: none;
   cursor: pointer;
 }
 
-.boost-btn .boost-icon {
-  font-size: 1.9rem;
-  line-height: 1;
+.boost-btn .boost-icon .svg-ico {
+  width: 34px;
+  height: 34px;
 }
 
 .boost-btn .boost-text {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
 }
 
@@ -565,14 +617,16 @@ h1, h2, h3 {
   background: linear-gradient(180deg, #ffe066 0%, #ffb300 100%);
   border: 4px solid #2c1810;
   border-radius: 18px;
-  padding: 10px 24px;
-  font-size: 1.25rem;
+  padding: 10px 22px;
+  font-size: 1.18rem;
   font-weight: 900;
   color: #2c1810;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
   z-index: 25;
   pointer-events: none;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   animation: popIn 0.3s ease;
 }
 
@@ -590,6 +644,9 @@ h1, h2, h3 {
   font-size: 0.92rem;
   z-index: 45;
   pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
@@ -598,19 +655,26 @@ h1, h2, h3 {
   to { transform: translate(-50%, 0) scale(1); opacity: 1; }
 }
 
-/* Intro Cutscene */
+/* Intro Cutscene & Victory Comic SVG Panels */
 .intro-card {
   max-width: 520px;
   text-align: center;
 }
 
 .intro-art {
-  font-size: 3.4rem;
-  background: linear-gradient(180deg, #81d4fa 0%, #e1f5fe 100%);
-  border: 3px solid #2c1810;
-  border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 12px;
+  border: 3.5px solid #2c1810;
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: #f7e7c8;
+  line-height: 0;
+}
+
+.comic-svg {
+  width: 100%;
+  height: auto;
+  max-height: 158px;
+  display: block;
 }
 
 .intro-dots {
@@ -644,8 +708,9 @@ h1, h2, h3 {
   margin-bottom: 10px;
 }
 
-.sum-flag {
-  font-size: 2.5rem;
+.sum-flag .svg-ico {
+  width: 44px;
+  height: 44px;
 }
 
 .sum-sub {
@@ -692,6 +757,15 @@ h1, h2, h3 {
   font-size: 0.85rem;
   font-weight: 800;
   color: #1b5e20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sum-ach-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Modals (Shop / Achievements / Settings) */
@@ -716,6 +790,9 @@ h1, h2, h3 {
   border-radius: 12px;
   padding: 4px 12px;
   font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .shop-grid {
@@ -739,6 +816,17 @@ h1, h2, h3 {
   align-items: center;
   justify-content: space-between;
   font-weight: 900;
+}
+
+.shop-item-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-item-title .svg-ico {
+  width: 24px;
+  height: 24px;
 }
 
 .shop-item-name {
@@ -791,7 +879,7 @@ h1, h2, h3 {
   border: 2.5px solid #2c1810;
   border-radius: 12px;
   padding: 8px 10px;
-  opacity: 0.58;
+  opacity: 0.6;
 }
 
 .ach-item.unlocked {
@@ -800,8 +888,9 @@ h1, h2, h3 {
   border-color: #2e7d32;
 }
 
-.ach-icon {
-  font-size: 1.7rem;
+.ach-icon .svg-ico {
+  width: 30px;
+  height: 30px;
 }
 
 .ach-meta {
@@ -819,6 +908,8 @@ h1, h2, h3 {
   font-weight: 900;
   color: #2e7d32;
   font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Settings & Live Tilt Calibration */
@@ -911,11 +1002,10 @@ h1, h2, h3 {
 }
 
 .victory-card {
-  max-width: 500px;
+  max-width: 510px;
   text-align: center;
 }
 
-/* Mobile landscape tight height adjustments */
 @media (max-height: 450px) {
   .card {
     padding: 10px 14px;
@@ -933,5 +1023,8 @@ h1, h2, h3 {
   }
   .hud-stats {
     gap: 8px;
+  }
+  .comic-svg {
+    max-height: 112px;
   }
 }

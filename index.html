@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Fly Kiwi Fly" />
-  <meta name="theme-color" content="#1e6ec7" />
+  <meta name="theme-color" content="#1f8bf2" />
   <title>Fly, Kiwi, Fly!</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -20,7 +20,7 @@
     <!-- Portrait Hint Overlay for Phones -->
     <div id="portrait-overlay" class="overlay hidden">
       <div class="card compact-card">
-        <div class="big-emoji">📱↻</div>
+        <div class="portrait-ico" data-ico="rotatePhone"></div>
         <h2>Bitte ins Querformat drehen!</h2>
         <p>Wie damals auf dem iPhone spielt sich <strong>Fly, Kiwi, Fly!</strong> am besten quer mit Neigungssteuerung.</p>
         <button id="btn-dismiss-portrait" class="btn btn-secondary">Trotzdem hochkant spielen</button>
@@ -46,18 +46,18 @@
         </div>
 
         <div class="hud-center">
-          <div id="hud-country" class="country-chip">🇳🇿 Neuseeland</div>
+          <div id="hud-country" class="country-chip"></div>
           <div class="world-track">
             <div id="hud-progress-fill" class="world-track-fill"></div>
-            <div id="hud-progress-kiwi" class="world-track-kiwi">🥝</div>
-            <span class="track-end">🚀</span>
+            <div id="hud-progress-kiwi" class="world-track-kiwi" data-ico="kiwi"></div>
+            <span class="track-end" data-ico="rocket"></span>
           </div>
         </div>
 
         <div class="hud-right">
-          <div class="hud-pill cash-pill">💵 $<span id="hud-cash">0</span></div>
-          <button id="btn-hud-settings" class="icon-btn" title="Steuerung & Einstellungen">⚙️</button>
-          <button id="btn-hud-menu" class="icon-btn" title="Menü / Shop">🏠</button>
+          <div class="hud-pill cash-pill"><span data-ico="coin"></span>$<span id="hud-cash">0</span></div>
+          <button id="btn-hud-settings" class="icon-btn" title="Steuerung &amp; Einstellungen" data-ico="gear"></button>
+          <button id="btn-hud-menu" class="icon-btn" title="Menü / Shop" data-ico="home"></button>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
 
       <!-- Fuel Bar -->
       <div id="hud-fuel-wrap" class="fuel-wrap hidden">
-        <span class="fuel-label">⛽ TREIBSTOFF</span>
+        <span class="fuel-label"><span data-ico="fuel"></span>TREIBSTOFF</span>
         <div class="fuel-bar">
           <div id="hud-fuel-fill" class="fuel-fill"></div>
         </div>
@@ -81,17 +81,17 @@
       <!-- Aiming Prompt -->
       <div id="aim-controls" class="aim-controls hidden">
         <div class="aim-hint">Im richtigen Moment tippen!</div>
-        <button id="btn-launch" class="btn btn-launch">🚀 ABSCHUSS!</button>
+        <button id="btn-launch" class="btn btn-launch"><span data-ico="rocket"></span>ABSCHUSS!</button>
       </div>
 
       <!-- In-Flight Touch Controls -->
       <div id="flight-controls" class="flight-controls hidden">
         <div id="touch-pitch-group" class="touch-pitch-group hidden">
-          <button id="btn-pitch-up" class="touch-btn">▲<span>HOCH</span></button>
-          <button id="btn-pitch-down" class="touch-btn">▼<span>RUNTER</span></button>
+          <button id="btn-pitch-up" class="touch-btn"><span data-ico="arrowUp"></span><span class="touch-lbl">HOCH</span></button>
+          <button id="btn-pitch-down" class="touch-btn"><span data-ico="arrowDown"></span><span class="touch-lbl">RUNTER</span></button>
         </div>
         <button id="btn-boost" class="boost-btn hidden">
-          <span class="boost-icon">🔥</span>
+          <span class="boost-icon" data-ico="flame"></span>
           <span class="boost-text">BOOST</span>
         </button>
       </div>
@@ -104,7 +104,7 @@
     <!-- Intro Comic Cutscene -->
     <div id="intro-overlay" class="overlay hidden">
       <div class="card intro-card">
-        <div id="intro-art" class="intro-art">🛋️📺🚀</div>
+        <div id="intro-art" class="intro-art"></div>
         <h2 id="intro-title">Ein unmöglicher Traum</h2>
         <p id="intro-text"></p>
         <div class="intro-dots">
@@ -114,7 +114,7 @@
         </div>
         <div class="btn-row">
           <button id="btn-intro-skip" class="btn btn-secondary">Überspringen</button>
-          <button id="btn-intro-next" class="btn btn-primary">Weiter ▶</button>
+          <button id="btn-intro-next" class="btn btn-primary">Weiter</button>
         </div>
       </div>
     </div>
@@ -124,26 +124,27 @@
       <div class="menu-container">
         <div class="title-badge">
           <h1>FLY, KIWI, FLY!</h1>
-          <div class="subtitle">Von Neuseeland bis nach New York &amp; ins Weltall 🚀</div>
+          <div class="subtitle">Von Neuseeland bis nach New York &amp; tief ins Weltall</div>
         </div>
 
         <div class="menu-stats-row">
-          <div class="menu-stat">💵 $<span id="menu-money">0</span></div>
-          <div class="menu-stat">📏 Rekord: <span id="menu-best">0</span> m</div>
-          <div class="menu-stat">🏆 <span id="menu-ach">0/16</span></div>
+          <div class="menu-stat"><span data-ico="coin"></span>$<span id="menu-money">0</span></div>
+          <div class="menu-stat"><span data-ico="ruler"></span>Rekord: <span id="menu-best">0</span> m</div>
+          <div class="menu-stat"><span data-ico="trophy"></span><span id="menu-ach">0/16</span></div>
         </div>
 
         <div id="menu-tilt-banner" class="tilt-banner hidden">
-          <span>📱 Neigungssteuerung bereit machen</span>
+          <span data-ico="phoneTilt"></span>
+          <span>Neigungssteuerung bereit machen</span>
           <button id="btn-enable-tilt-menu" class="btn btn-green btn-small">Aktivieren</button>
         </div>
 
         <div class="menu-buttons">
-          <button id="btn-play" class="btn btn-launch">🚀 FLIEGEN!</button>
+          <button id="btn-play" class="btn btn-launch"><span data-ico="rocket"></span>FLIEGEN!</button>
           <div class="menu-sub-buttons">
-            <button id="btn-open-shop" class="btn btn-gold">🛒 SHOP</button>
-            <button id="btn-open-ach" class="btn btn-primary">🏆 ERFOLGE</button>
-            <button id="btn-open-settings" class="btn btn-secondary">⚙️ STEUERUNG</button>
+            <button id="btn-open-shop" class="btn btn-gold"><span data-ico="shop"></span>SHOP</button>
+            <button id="btn-open-ach" class="btn btn-primary"><span data-ico="trophy"></span>ERFOLGE</button>
+            <button id="btn-open-settings" class="btn btn-secondary"><span data-ico="gear"></span>STEUERUNG</button>
           </div>
         </div>
       </div>
@@ -153,7 +154,7 @@
     <div id="summary-overlay" class="overlay hidden">
       <div class="card summary-card">
         <div class="summary-header">
-          <span id="sum-flag" class="sum-flag">🇳🇿</span>
+          <span id="sum-flag" class="sum-flag"></span>
           <div>
             <h2 id="sum-title">Flug beendet!</h2>
             <div id="sum-country" class="sum-sub">Gelandet in Neuseeland</div>
@@ -177,8 +178,8 @@
         <div id="sum-new-ach" class="sum-ach-list hidden"></div>
 
         <div class="btn-row">
-          <button id="btn-sum-shop" class="btn btn-gold">🛒 UPGRADES (<span id="sum-wallet">$0</span>)</button>
-          <button id="btn-sum-retry" class="btn btn-launch">🚀 NOCHMAL!</button>
+          <button id="btn-sum-shop" class="btn btn-gold"><span data-ico="shop"></span>UPGRADES (<span id="sum-wallet">$0</span>)</button>
+          <button id="btn-sum-retry" class="btn btn-launch"><span data-ico="rocket"></span>NOCHMAL!</button>
         </div>
       </div>
     </div>
@@ -187,13 +188,13 @@
     <div id="shop-overlay" class="overlay hidden">
       <div class="card modal-card">
         <div class="modal-header">
-          <h2>🛒 Upgrade-Shop</h2>
-          <div class="wallet-badge">💵 $<span id="shop-money">0</span></div>
-          <button id="btn-close-shop" class="icon-btn">✕</button>
+          <h2 class="title-with-ico"><span data-ico="shop"></span>Upgrade-Shop</h2>
+          <div class="wallet-badge"><span data-ico="coin"></span>$<span id="shop-money">0</span></div>
+          <button id="btn-close-shop" class="icon-btn" data-ico="close"></button>
         </div>
         <div id="shop-grid" class="shop-grid"></div>
         <div class="modal-footer">
-          <button id="btn-shop-fly" class="btn btn-launch">🚀 AB ZUR KLIPPE!</button>
+          <button id="btn-shop-fly" class="btn btn-launch"><span data-ico="rocket"></span>AB ZUR KLIPPE!</button>
         </div>
       </div>
     </div>
@@ -202,8 +203,8 @@
     <div id="ach-overlay" class="overlay hidden">
       <div class="card modal-card">
         <div class="modal-header">
-          <h2>🏆 Erfolge (<span id="ach-count">0/16</span>)</h2>
-          <button id="btn-close-ach" class="icon-btn">✕</button>
+          <h2 class="title-with-ico"><span data-ico="trophy"></span>Erfolge (<span id="ach-count">0/16</span>)</h2>
+          <button id="btn-close-ach" class="icon-btn" data-ico="close"></button>
         </div>
         <div id="ach-list" class="ach-list"></div>
       </div>
@@ -213,15 +214,15 @@
     <div id="settings-overlay" class="overlay hidden">
       <div class="card modal-card settings-card">
         <div class="modal-header">
-          <h2>⚙️ Steuerung &amp; Neigung</h2>
-          <button id="btn-close-settings" class="icon-btn">✕</button>
+          <h2 class="title-with-ico"><span data-ico="gear"></span>Steuerung &amp; Neigung</h2>
+          <button id="btn-close-settings" class="icon-btn" data-ico="close"></button>
         </div>
 
         <div class="settings-body">
           <div class="setting-box">
             <div class="setting-row">
               <div>
-                <strong>📱 Neigungssteuerung (Sensor)</strong>
+                <strong class="title-with-ico"><span data-ico="phoneTilt"></span>Neigungssteuerung (Sensor)</strong>
                 <div id="tilt-status-text" class="setting-hint">Status wird geprüft...</div>
               </div>
               <button id="btn-request-tilt" class="btn btn-green btn-small">Aktivieren</button>
@@ -229,9 +230,9 @@
 
             <div class="live-tilt-wrap">
               <div class="live-tilt-labels">
-                <span>▼ Sturzflug</span>
+                <span>Sturzflug</span>
                 <span id="live-tilt-deg">0°</span>
-                <span>Steigflug ▲</span>
+                <span>Steigflug</span>
               </div>
               <div class="live-tilt-bar">
                 <div class="live-tilt-center"></div>
@@ -240,7 +241,7 @@
             </div>
 
             <div class="btn-row compact-row">
-              <button id="btn-calibrate-tilt" class="btn btn-primary btn-small">🎯 Haltung als Nullpunkt kalibrieren</button>
+              <button id="btn-calibrate-tilt" class="btn btn-primary btn-small"><span data-ico="target"></span>Haltung als Nullpunkt kalibrieren</button>
               <button id="btn-reset-cal" class="btn btn-secondary btn-small">Reset</button>
             </div>
           </div>
@@ -261,7 +262,7 @@
           </div>
 
           <div class="setting-row">
-            <label for="opt-touch-pitch">Zusätzliche Touch-Pfeile (▲/▼) anzeigen</label>
+            <label for="opt-touch-pitch">Zusätzliche Touch-Pfeile anzeigen</label>
             <input type="checkbox" id="opt-touch-pitch" />
           </div>
 
@@ -271,8 +272,8 @@
           </div>
 
           <div class="setting-row footer-actions">
-            <button id="btn-replay-intro" class="btn btn-secondary btn-small">📖 Story-Intro ansehen</button>
-            <button id="btn-reset-save" class="btn btn-danger btn-small">🗑️ Spielstand zurücksetzen</button>
+            <button id="btn-replay-intro" class="btn btn-secondary btn-small"><span data-ico="book"></span>Story-Intro ansehen</button>
+            <button id="btn-reset-save" class="btn btn-danger btn-small"><span data-ico="trash"></span>Spielstand zurücksetzen</button>
           </div>
         </div>
       </div>
@@ -281,11 +282,11 @@
     <!-- Victory Finale Modal -->
     <div id="victory-overlay" class="overlay hidden">
       <div class="card victory-card">
-        <div class="big-emoji">🚀🥝🌎</div>
+        <div id="victory-art" class="intro-art"></div>
         <h2>GESCHAFFT! SPACE SHUTTLE ERREICHT!</h2>
         <p>Der kleine Kiwi aus Neuseeland hat es allen gezeigt: Von der Klippe über Australien, Japan, Europa und New York bis zum Space Center – und jetzt startet er im Space Shuttle ins endlose Weltall!</p>
         <div class="btn-row">
-          <button id="btn-victory-continue" class="btn btn-launch">🌌 IM ENDLOS-MODUS WEITERFLIEGEN!</button>
+          <button id="btn-victory-continue" class="btn btn-launch"><span data-ico="space"></span>IM ENDLOS-MODUS WEITERFLIEGEN!</button>
         </div>
       </div>
     </div>

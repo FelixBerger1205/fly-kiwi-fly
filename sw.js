@@ -1,9 +1,10 @@
-const CACHE_NAME = 'fly-kiwi-fly-v1';
+const CACHE_NAME = 'fly-kiwi-fly-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/style.css',
+  './js/icons.js',
   './js/config.js',
   './js/storage.js',
   './js/audio.js',
@@ -46,7 +47,7 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => cached);
-      return cached || fetchPromise;
+      return fetchPromise || cached;
     })
   );
 });

@@ -5,14 +5,53 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
+}
+
 function lerpColor(hexA, hexB, t) {
-  const clamp = Math.max(0, Math.min(1, t));
+  const c = clamp01(t);
   const a = parseInt(hexA.slice(1), 16);
   const b = parseInt(hexB.slice(1), 16);
-  const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, clamp));
-  const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, clamp));
-  const bl = Math.round(lerp(a & 255, b & 255, clamp));
+  const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, c));
+  const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, c));
+  const bl = Math.round(lerp(a & 255, b & 255, c));
   return `rgb(${r},${g},${bl})`;
+}
+
+// Multi-stop sky color sampling by altitude (meters)
+function sampleSkyColors(alt) {
+  // Bright daytime -> high sky -> stratosphere -> outer space -> deep cosmos
+  if (alt <= PHYSICS.DAY_END_ALT) {
+    const t = clamp01(alt / PHYSICS.DAY_END_ALT);
+    return {
+      top: lerpColor('#1f8bf2', '#1360c7', t),
+      mid: lerpColor('#63c5ff', '#3c99eb', t),
+      bot: lerpColor('#c9f2ff', '#8ad5ff', t)
+    };
+  }
+  if (alt <= PHYSICS.SPACE_START_ALT) {
+    const t = clamp01((alt - PHYSICS.DAY_END_ALT) / (PHYSICS.SPACE_START_ALT - PHYSICS.DAY_END_ALT));
+    return {
+      top: lerpColor('#1360c7', '#081b4f', t),
+      mid: lerpColor('#3c99eb', '#153b85', t),
+      bot: lerpColor('#8ad5ff', '#3a78c9', t)
+    };
+  }
+  if (alt <= PHYSICS.OUTER_SPACE_ALT) {
+    const t = clamp01((alt - PHYSICS.SPACE_START_ALT) / (PHYSICS.OUTER_SPACE_ALT - PHYSICS.SPACE_START_ALT));
+    return {
+      top: lerpColor('#081b4f', '#020410', t),
+      mid: lerpColor('#153b85', '#060c24', t),
+      bot: lerpColor('#3a78c9', '#10214f', t)
+    };
+  }
+  const t = clamp01((alt - PHYSICS.OUTER_SPACE_ALT) / (PHYSICS.DEEP_SPACE_ALT - PHYSICS.OUTER_SPACE_ALT));
+  return {
+    top: lerpColor('#020410', '#010106', t),
+    mid: lerpColor('#060c24', '#040614', t),
+    bot: lerpColor('#10214f', '#0a0f29', t)
+  };
 }
 
 export class Renderer {
@@ -112,7 +151,8 @@ export class Renderer {
         gravity,
         life,
         maxLife: life,
-        kind
+        kind,
+        rot: Math.random() * Math.PI * 2
       });
     }
   }
@@ -121,47 +161,47 @@ export class Renderer {
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 24);
 
-    // Emit continuous rocket particles while boosting
     if (physics.isBoosting && physics.phase === 'FLYING') {
       const cosA = Math.cos(physics.angle);
       const sinA = Math.sin(physics.angle);
-      const bx = physics.x - cosA * 1.6;
-      const by = physics.y - sinA * 1.6;
+      const bx = physics.x - cosA * 1.9;
+      const by = physics.y - sinA * 1.9;
       const isSpaceEngine = physics.upgradeLevels.booster >= 5;
 
       for (let i = 0; i < 2; i++) {
         this.particles.push({
           x: bx + (Math.random() - 0.5) * 0.6,
           y: by + (Math.random() - 0.5) * 0.6,
-          vx: -cosA * (16 + Math.random() * 10) + (Math.random() - 0.5) * 3,
-          vy: -sinA * (16 + Math.random() * 10) + (Math.random() - 0.5) * 3,
+          vx: -cosA * (18 + Math.random() * 12) + (Math.random() - 0.5) * 3,
+          vy: -sinA * (18 + Math.random() * 12) + (Math.random() - 0.5) * 3,
           color: isSpaceEngine
-            ? (i === 0 ? '#5ce1ff' : '#ffffff')
+            ? (i === 0 ? '#4ce8ff' : '#ffffff')
             : (i === 0 ? '#ff7b00' : '#fff066'),
           size: 5 + Math.random() * 5,
           gravity: -1.5,
           life: 0.28 + Math.random() * 0.16,
           maxLife: 0.44,
-          kind: 'flame'
+          kind: 'flame',
+          rot: 0
         });
       }
       if (Math.random() < 0.65) {
         this.particles.push({
-          x: bx - cosA * 0.8,
-          y: by - sinA * 0.8,
+          x: bx - cosA * 0.9,
+          y: by - sinA * 0.9,
           vx: -cosA * 6,
           vy: -sinA * 6 + 1.5,
-          color: 'rgba(240,245,255,0.65)',
+          color: isSpaceEngine ? 'rgba(180,240,255,0.55)' : 'rgba(240,245,255,0.65)',
           size: 7 + Math.random() * 6,
           gravity: -2,
           life: 0.55,
           maxLife: 0.55,
-          kind: 'smoke'
+          kind: 'smoke',
+          rot: 0
         });
       }
     }
 
-    // Update particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -172,9 +212,9 @@ export class Renderer {
       p.vy -= p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.rot += dt * 4;
     }
 
-    // Update popups
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.life -= dt;
@@ -182,33 +222,28 @@ export class Renderer {
       if (pop.life <= 0) this.popups.splice(i, 1);
     }
 
-    // Smooth dynamic camera following Kiwi
+    // Dynamic camera
     const speed = Math.hypot(physics.vx, physics.vy);
     const minDim = Math.min(this.width, this.height);
-    const baseZoom = Math.max(0.68, Math.min(1.15, minDim / 410));
+    const baseZoom = Math.max(0.7, Math.min(1.16, minDim / 410));
 
     let targetZoom = baseZoom;
     if (physics.phase === 'AIMING') {
-      targetZoom = baseZoom * 0.96;
+      targetZoom = baseZoom * 0.98;
     } else {
-      const speedZoom = Math.min(0.32, speed / 210);
-      const altZoom = Math.min(0.24, physics.y / 800);
-      targetZoom = baseZoom * Math.max(0.55, 1.0 - speedZoom - altZoom);
+      const speedZoom = Math.min(0.30, speed / 230);
+      const altZoom = Math.min(0.22, physics.y / 1400);
+      targetZoom = baseZoom * Math.max(0.56, 1.0 - speedZoom - altZoom);
     }
     this.zoom += (targetZoom - this.zoom) * Math.min(1, dt * 4.5);
 
-    const lookAheadX = physics.phase === 'AIMING' ? 14 : Math.min(26, Math.max(8, physics.vx * 0.42));
+    const lookAheadX = physics.phase === 'AIMING' ? 14 : Math.min(28, Math.max(8, physics.vx * 0.42));
     const targetCamX = physics.x + lookAheadX;
     const minVisibleY = (this.height * 0.25) / (PHYSICS.PIXELS_PER_METER * this.zoom);
     const targetCamY = Math.max(minVisibleY, physics.y + 4);
 
-    if (physics.phase === 'AIMING') {
-      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 8);
-      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 8);
-    } else {
-      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 10);
-      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 8);
-    }
+    this.camX += (targetCamX - this.camX) * Math.min(1, dt * 10);
+    this.camY += (targetCamY - this.camY) * Math.min(1, dt * 8);
   }
 
   worldToScreen(wx, wy) {
@@ -228,44 +263,41 @@ export class Renderer {
       ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
 
-    const spaceFactor = physics.getSpaceFactor(this.camY);
-    const stratoFactor = Math.max(0, Math.min(1, (this.camY - 120) / (PHYSICS.SPACE_START_ALT - 120)));
+    const alt = Math.max(0, this.camY);
+    const sky = sampleSkyColors(alt);
 
-    // 1) Sky -> Stratosphere -> Outer Space Gradient
-    const topCol = lerpColor(lerpColor('#1d74d1', '#0b1e59', stratoFactor), '#020412', spaceFactor);
-    const midCol = lerpColor(lerpColor('#58b6f7', '#1c4da1', stratoFactor), '#091233', spaceFactor);
-    const botCol = lerpColor(lerpColor('#b5e8ff', '#539de0', stratoFactor), '#15295c', spaceFactor);
-
+    // 1) Daytime -> Stratosphere -> Outer Space -> Deep Cosmos Sky Gradient
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
-    skyGrad.addColorStop(0, topCol);
-    skyGrad.addColorStop(0.58, midCol);
-    skyGrad.addColorStop(1, botCol);
+    skyGrad.addColorStop(0, sky.top);
+    skyGrad.addColorStop(0.56, sky.mid);
+    skyGrad.addColorStop(1, sky.bot);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // 2) Sun or Outer Space Stars, Moon & Earth Curve
-    this._drawCelestial(ctx, w, h, stratoFactor, spaceFactor, world);
+    // 2) Daytime Sun OR Cosmic Stars, Nebulae, Shooting Stars, Planets & Curved Earth!
+    this._drawCelestial(ctx, w, h, alt, world);
 
-    // 3) Clouds (fade out in space)
-    if (spaceFactor < 0.92 && world) {
-      this._drawClouds(ctx, world, 1 - spaceFactor);
+    // 3) Fluffy Daytime Clouds (fade naturally above 300m)
+    const cloudAlpha = 1 - clamp01((alt - 260) / 260);
+    if (cloudAlpha > 0.02 && world) {
+      this._drawClouds(ctx, world, cloudAlpha);
     }
 
-    // 4) Parallax Country Hills & Landmarks + Ground/Ocean
-    this._drawLandscape(ctx, w, h, physics);
+    // 4) Parallax Country Hills, Landmarks & Ground/Ocean
+    this._drawLandscape(ctx, w, h);
 
-    // 5) Starting Cliff & Launcher in New Zealand
+    // 5) Starting Cliff & Detailed Launcher in New Zealand
     this._drawCliffAndLauncher(ctx, physics);
 
-    // 6) Space Shuttle at Goal (8500m)
+    // 6) Space Shuttle Launchpad at Goal (8500m)
     this._drawSpaceShuttlePad(ctx);
 
-    // 7) Interactive World Pickups (Cash, Fuel, Updrafts, Balloons, Space Stars)
+    // 7) Hand-Drawn World Pickups
     if (world && !isMenuBackdrop) {
       this._drawWorldItems(ctx, world);
     }
 
-    // 8) Particles behind/around Kiwi
+    // 8) Particles
     this._drawParticles(ctx);
 
     // 9) Aiming guide arc
@@ -273,13 +305,13 @@ export class Renderer {
       this._drawAimGuide(ctx, physics);
     }
 
-    // 10) Speed lines when flying super fast
+    // 10) Speed lines
     const speed = Math.hypot(physics.vx, physics.vy);
     if (speed > 48 && physics.phase === 'FLYING') {
       this._drawSpeedLines(ctx, w, h, Math.min(1, (speed - 48) / 55));
     }
 
-    // 11) The Kiwi Bird with all visible upgrades!
+    // 11) Detailed Hand-Drawn Kiwi Bird & All Equipped Gear
     if (!isMenuBackdrop) {
       this._drawKiwi(ctx, physics);
     }
@@ -290,110 +322,333 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawCelestial(ctx, w, h, strato, space, world) {
-    // Twinkling stars appear from stratosphere upwards
-    const starAlpha = Math.max(0, Math.min(1, strato * 0.45 + space * 0.95));
+  _drawCelestial(ctx, w, h, alt, world) {
+    // Daytime warm sun & subtle sunbeams (fades out cleanly above 580m)
+    const sunAlpha = 1 - clamp01((alt - 280) / 360);
+    if (sunAlpha > 0.02) {
+      const sunX = w * 0.83;
+      const sunY = h * 0.17 + clamp01(alt / 600) * h * 0.25;
+      ctx.save();
+      ctx.globalAlpha = sunAlpha;
+
+      // Soft warm daylight halo
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 14, sunX, sunY, 115);
+      sunGlow.addColorStop(0, 'rgba(255, 250, 195, 0.96)');
+      sunGlow.addColorStop(0.35, 'rgba(255, 232, 120, 0.42)');
+      sunGlow.addColorStop(1, 'rgba(255, 224, 90, 0)');
+      ctx.fillStyle = sunGlow;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 115, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating sun rays
+      ctx.save();
+      ctx.translate(sunX, sunY);
+      ctx.rotate(this.time * 0.12);
+      ctx.strokeStyle = 'rgba(255, 245, 165, 0.35)';
+      ctx.lineWidth = 4;
+      for (let r = 0; r < 12; r++) {
+        const a = (r / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 34, Math.sin(a) * 34);
+        ctx.lineTo(Math.cos(a) * 54, Math.sin(a) * 54);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#fff394';
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 27, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Deep-Space Subtle Colorful Nebula glow (appears > 1100m)
+    const deepAlpha = clamp01((alt - 950) / 900);
+    if (deepAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = deepAlpha * 0.38;
+      const neb1 = ctx.createRadialGradient(w * 0.28, h * 0.32, 20, w * 0.28, h * 0.32, w * 0.42);
+      neb1.addColorStop(0, 'rgba(130, 68, 220, 0.55)');
+      neb1.addColorStop(0.55, 'rgba(46, 118, 230, 0.22)');
+      neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = neb1;
+      ctx.fillRect(0, 0, w, h);
+
+      const neb2 = ctx.createRadialGradient(w * 0.76, h * 0.55, 15, w * 0.76, h * 0.55, w * 0.36);
+      neb2.addColorStop(0, 'rgba(220, 78, 160, 0.38)');
+      neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = neb2;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Twinkling Stars (fade in smoothly starting at 380m -> full brightness at 1050m+)
+    const starAlpha = clamp01((alt - 380) / 620);
     if (starAlpha > 0.02 && world) {
       ctx.save();
+      const pxShift = (this.camX * 0.015) % 1;
+      const pyShift = (alt * 0.00018) % 1;
       for (const s of world.stars) {
         const tw = 0.55 + 0.45 * Math.sin(this.time * s.speed + s.twinkle);
-        ctx.fillStyle = `rgba(255,255,240,${(starAlpha * tw).toFixed(2)})`;
+        const sx = (((s.rx - pxShift) % 1) + 1) % 1 * w;
+        const sy = (((s.ry + pyShift) % 1) + 1) % 1 * h * 0.92;
+        ctx.globalAlpha = starAlpha * tw;
+        ctx.fillStyle = s.tint;
         ctx.beginPath();
-        ctx.arc(s.rx * w, s.ry * h, s.size, 0, Math.PI * 2);
+        ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+
+      // Shooting stars
+      ctx.save();
+      for (const st of world.shootingStars) {
+        const a = clamp01(st.life / st.maxLife) * starAlpha;
+        const sx = st.rx * w;
+        const sy = st.ry * h;
+        const grad = ctx.createLinearGradient(sx, sy, sx - st.vx * 90, sy - st.vy * 90);
+        grad.addColorStop(0, `rgba(255,255,245,${a.toFixed(2)})`);
+        grad.addColorStop(1, 'rgba(255,255,245,0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - st.vx * 90, sy - st.vy * 90);
+        ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Bright comic Sun (fades out into moon/planet in deep space)
-    if (space < 0.8) {
-      const sunX = w * 0.82;
-      const sunY = h * 0.18 + space * h * 0.25;
-      ctx.save();
-      ctx.globalAlpha = 1 - space;
-      const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 72);
-      sunGlow.addColorStop(0, 'rgba(255, 245, 160, 0.95)');
-      sunGlow.addColorStop(0.5, 'rgba(255, 224, 90, 0.35)');
-      sunGlow.addColorStop(1, 'rgba(255, 224, 90, 0)');
-      ctx.fillStyle = sunGlow;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 72, 0, Math.PI * 2);
-      ctx.fill();
+    // Hand-Drawn Cosmic Planets & Satellite as you climb higher into Space!
+    if (alt > 580) {
+      this._drawCosmicBodies(ctx, w, h, alt);
+    }
 
-      ctx.fillStyle = '#fff185';
+    // Curved Blue Earth Atmosphere Horizon below when in Outer Space!
+    const earthAlpha = clamp01((alt - 680) / 520);
+    if (earthAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = earthAlpha * 0.85;
+      const radius = Math.max(w, h) * 1.45;
+      const centerY = h + radius - Math.max(18, Math.min(95, 115 - (alt - 680) * 0.025));
+
+      const haloGrad = ctx.createRadialGradient(w * 0.5, centerY, radius - 26, w * 0.5, centerY, radius + 34);
+      haloGrad.addColorStop(0, 'rgba(18, 95, 200, 0.9)');
+      haloGrad.addColorStop(0.55, 'rgba(84, 198, 255, 0.55)');
+      haloGrad.addColorStop(1, 'rgba(84, 198, 255, 0)');
+      ctx.fillStyle = haloGrad;
       ctx.beginPath();
-      ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
+      ctx.arc(w * 0.5, centerY, radius + 34, Math.PI * 1.1, Math.PI * 1.9);
       ctx.fill();
       ctx.restore();
     }
+  }
 
-    // Space Moon & Ringed Planet + Earth Glow at bottom when in space!
-    if (space > 0.15) {
+  _drawCosmicBodies(ctx, w, h, alt) {
+    // Each celestial body lives at its own parallax altitude band so climbing higher reveals new worlds!
+    const parallaxX = this.camX * 0.035;
+
+    // 1) Detailed Cratered Moon (appears ~650m - 1900m)
+    const moonY = h * 0.34 + (alt - 950) * 0.24;
+    if (moonY > -90 && moonY < h + 110) {
+      const mx = (((w * 0.22 - parallaxX * 0.7) % (w + 180)) + (w + 180)) % (w + 180) - 90;
+      const alpha = clamp01((alt - 600) / 320);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, (space - 0.15) * 1.4);
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createRadialGradient(mx - 10, moonY - 10, 6, mx, moonY, 34);
+      grad.addColorStop(0, '#fcfbe8');
+      grad.addColorStop(0.7, '#d8d5bd');
+      grad.addColorStop(1, '#9e9b85');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(mx, moonY, 34, 0, Math.PI * 2);
+      ctx.fill();
+      // Craters
+      ctx.fillStyle = 'rgba(110, 108, 92, 0.35)';
+      ctx.beginPath(); ctx.arc(mx - 11, moonY - 6, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + 10, moonY + 9, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + 6, moonY - 13, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx - 14, moonY + 13, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
 
-      // Crescent Moon
-      const mx = w * 0.18;
-      const my = h * 0.22;
-      ctx.fillStyle = '#f4f2d8';
-      ctx.beginPath();
-      ctx.arc(mx, my, 28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#060c24';
-      ctx.beginPath();
-      ctx.arc(mx + 11, my - 5, 24, 0, Math.PI * 2);
-      ctx.fill();
+    // 2) Orbiting Satellite (~850m - 2200m)
+    const satY = h * 0.28 + (alt - 1150) * 0.28;
+    if (satY > -60 && satY < h + 60) {
+      const sx = (((w * 0.74 - parallaxX * 1.4 - this.time * 12) % (w + 140)) + (w + 140)) % (w + 140) - 70;
+      const alpha = clamp01((alt - 750) / 300);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(sx, satY);
+      ctx.rotate(-0.22);
+      // Solar panels
+      ctx.fillStyle = '#1e88e5';
+      ctx.strokeStyle = '#b3e5fc';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-34, -6, 22, 12); ctx.strokeRect(-34, -6, 22, 12);
+      ctx.fillRect(12, -6, 22, 12); ctx.strokeRect(12, -6, 22, 12);
+      // Gold foil body
+      ctx.fillStyle = '#f5b041';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-10, -8, 20, 16); ctx.strokeRect(-10, -8, 20, 16);
+      // Dish & blinking beacon
+      ctx.strokeStyle = '#dfe6e9';
+      ctx.beginPath(); ctx.arc(0, 13, 7, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      if (Math.sin(this.time * 6) > 0) {
+        ctx.fillStyle = '#ff5252';
+        ctx.beginPath(); ctx.arc(0, -11, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
 
-      // Ringed Planet
-      const px = w * 0.78;
-      const py = h * 0.24;
-      ctx.fillStyle = '#e08b55';
-      ctx.beginPath();
-      ctx.arc(px, py, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 220, 170, 0.75)';
+    // 3) Mars (rusty red planet with polar ice cap, ~1100m - 2900m)
+    const marsY = h * 0.30 + (alt - 1450) * 0.22;
+    if (marsY > -100 && marsY < h + 100) {
+      const mx = (((w * 0.78 - parallaxX * 0.55) % (w + 200)) + (w + 200)) % (w + 200) - 100;
+      const alpha = clamp01((alt - 950) / 350);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createRadialGradient(mx - 10, marsY - 10, 4, mx, marsY, 28);
+      grad.addColorStop(0, '#ff8a5b');
+      grad.addColorStop(0.65, '#c94a29');
+      grad.addColorStop(1, '#6e2011');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(mx, marsY, 28, 0, Math.PI * 2); ctx.fill();
+      // Darker surface basins
+      ctx.fillStyle = 'rgba(95, 25, 12, 0.35)';
+      ctx.beginPath(); ctx.ellipse(mx - 6, marsY + 4, 11, 5, 0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(mx + 9, marsY - 6, 8, 4, -0.3, 0, Math.PI * 2); ctx.fill();
+      // Polar ice cap
+      ctx.fillStyle = 'rgba(255, 250, 245, 0.78)';
+      ctx.beginPath(); ctx.ellipse(mx, marsY - 24, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 4) Saturn with iconic multi-band rings (~1500m - 3800m)
+    const saturnY = h * 0.28 + (alt - 1950) * 0.18;
+    if (saturnY > -120 && saturnY < h + 120) {
+      const sx = (((w * 0.30 - parallaxX * 0.4) % (w + 260)) + (w + 260)) % (w + 260) - 130;
+      const alpha = clamp01((alt - 1350) / 400);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(sx, saturnY);
+      ctx.rotate(-0.26);
+      // Back rings
+      ctx.strokeStyle = 'rgba(245, 212, 145, 0.75)';
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.ellipse(0, 0, 68, 17, 0, Math.PI, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(195, 155, 95, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(0, 0, 56, 13.5, 0, Math.PI, Math.PI * 2); ctx.stroke();
+      // Planet body
+      const grad = ctx.createRadialGradient(-10, -10, 6, 0, 0, 34);
+      grad.addColorStop(0, '#ffe4a8');
+      grad.addColorStop(0.65, '#d9a452');
+      grad.addColorStop(1, '#7d5220');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
+      // Subtle atmospheric bands
+      ctx.fillStyle = 'rgba(140, 88, 30, 0.22)';
+      ctx.fillRect(-32, -8, 64, 5);
+      ctx.fillRect(-31, 6, 62, 6);
+      // Front rings
+      ctx.strokeStyle = 'rgba(255, 226, 162, 0.88)';
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.ellipse(0, 0, 68, 17, 0, 0, Math.PI); ctx.stroke();
+      ctx.strokeStyle = 'rgba(195, 155, 95, 0.6)';
       ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.ellipse(px, py, 32, 8, -0.22, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 0, 56, 13.5, 0, 0, Math.PI); ctx.stroke();
+      ctx.restore();
+    }
 
-      // Glowing blue Earth atmospheric horizon below
-      const earthGrad = ctx.createRadialGradient(w * 0.5, h * 2.15, h * 1.1, w * 0.5, h * 2.15, h * 1.42);
-      earthGrad.addColorStop(0, 'rgba(56, 165, 255, 0.45)');
-      earthGrad.addColorStop(0.65, 'rgba(30, 120, 230, 0.18)');
-      earthGrad.addColorStop(1, 'rgba(30, 120, 230, 0)');
-      ctx.fillStyle = earthGrad;
-      ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    // 5) Jupiter with swirling bands & Great Red Spot (~2100m+)
+    const jupY = h * 0.26 + (alt - 2650) * 0.16;
+    if (jupY > -130 && jupY < h + 130) {
+      const jx = (((w * 0.72 - parallaxX * 0.35) % (w + 260)) + (w + 260)) % (w + 260) - 130;
+      const alpha = clamp01((alt - 1950) / 450);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(jx, jupY, 44, 0, Math.PI * 2); ctx.clip();
+      const grad = ctx.createLinearGradient(jx, jupY - 44, jx, jupY + 44);
+      grad.addColorStop(0, '#c89b6e');
+      grad.addColorStop(0.22, '#f2dec0');
+      grad.addColorStop(0.42, '#c97948');
+      grad.addColorStop(0.62, '#edd4b2');
+      grad.addColorStop(0.82, '#b8683a');
+      grad.addColorStop(1, '#7a4526');
+      ctx.fillStyle = grad;
+      ctx.fillRect(jx - 46, jupY - 46, 92, 92);
+      // Great Red Spot
+      ctx.fillStyle = '#c8422b';
+      ctx.beginPath(); ctx.ellipse(jx + 12, jupY + 12, 12, 7, -0.1, 0, Math.PI * 2); ctx.fill();
+      // Terminator shadow
+      const sh = ctx.createRadialGradient(jx - 16, jupY - 14, 10, jx, jupY, 48);
+      sh.addColorStop(0, 'rgba(255,255,255,0.12)');
+      sh.addColorStop(0.75, 'rgba(0,0,0,0)');
+      sh.addColorStop(1, 'rgba(0,0,20,0.52)');
+      ctx.fillStyle = sh;
+      ctx.fillRect(jx - 46, jupY - 46, 92, 92);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // 6) Neptune (ice-blue giant, deep space ~3000m+)
+    const nepY = h * 0.25 + (alt - 3400) * 0.14;
+    if (nepY > -100 && nepY < h + 100) {
+      const nx = (((w * 0.24 - parallaxX * 0.3) % (w + 220)) + (w + 220)) % (w + 220) - 110;
+      const alpha = clamp01((alt - 2750) / 450);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createRadialGradient(nx - 9, nepY - 9, 4, nx, nepY, 30);
+      grad.addColorStop(0, '#6ed8ff');
+      grad.addColorStop(0.65, '#1e6fd9');
+      grad.addColorStop(1, '#0c2766');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(nx, nepY, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(180, 235, 255, 0.4)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(nx, nepY, 44, 9, 0.2, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }
 
   _drawClouds(ctx, world, alpha) {
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(0.88, alpha * 0.88));
     for (const c of world.clouds) {
       const p = this.worldToScreen(c.x, c.y);
-      if (p.x < -140 || p.x > this.width + 140 || p.y < -90 || p.y > this.height + 90) continue;
-      const r = 18 * c.scale * this.zoom;
+      if (p.x < -160 || p.x > this.width + 160 || p.y < -90 || p.y > this.height + 90) continue;
+      const r = 19 * c.scale * this.zoom;
+      ctx.globalAlpha = clamp01(alpha * 0.92);
+      // Soft cloud underside shadow
+      ctx.fillStyle = '#d6efff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y + 4 * this.zoom, r, 0, Math.PI * 2);
+      ctx.arc(p.x + r * 0.9, p.y + 2 * this.zoom, r * 1.15, 0, Math.PI * 2);
+      ctx.arc(p.x + r * 1.85, p.y + 4 * this.zoom, r * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      // Bright sunlit top puffs
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.arc(p.x + r * 0.85, p.y - r * 0.25, r * 1.15, 0, Math.PI * 2);
-      ctx.arc(p.x + r * 1.85, p.y, r * 0.9, 0, Math.PI * 2);
+      ctx.arc(p.x + r * 0.85, p.y - r * 0.28, r * 1.16, 0, Math.PI * 2);
+      ctx.arc(p.x + r * 1.85, p.y, r * 0.92, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  _drawLandscape(ctx, w, h, physics) {
+  _drawLandscape(ctx, w, h) {
     const groundPt = this.worldToScreen(this.camX, 0);
     const groundY = groundPt.y;
-    if (groundY > h + 280) return; // High up in space, ground is far below
+    if (groundY > h + 280) return;
 
     const country = getCountryAtDistance(Math.max(0, this.camX));
 
-    // Distant Parallax Hills
     ctx.save();
+    // Distant Parallax Hills
     ctx.fillStyle = country.hillFar;
     ctx.beginPath();
     ctx.moveTo(0, h + 10);
@@ -407,7 +662,7 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Country-specific silhouette landmarks in the background!
+    // Country Landmarks
     this._drawCountryLandmarks(ctx, groundY, country);
 
     // Near Parallax Hills
@@ -424,7 +679,7 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Actual Ground / Ocean Surface segmented per country across visible viewport
+    // Ground / Ocean Surface segmented per country
     const ppm = PHYSICS.PIXELS_PER_METER * this.zoom;
     const minWorldX = this.camX - (w * 0.5) / ppm - 40;
     const maxWorldX = this.camX + (w * 0.85) / ppm + 40;
@@ -439,16 +694,14 @@ export class Renderer {
       const x2 = Math.min(w, this.worldToScreen(segEnd, 0).x);
       if (x2 <= x1) continue;
 
-      // Ground body
       const grad = ctx.createLinearGradient(0, groundY, 0, Math.max(groundY + 120, h));
       grad.addColorStop(0, c.groundTop);
       grad.addColorStop(1, c.groundDark);
       ctx.fillStyle = grad;
       ctx.fillRect(x1 - 1, groundY, x2 - x1 + 2, h - groundY + 30);
 
-      // Top edge accent (waves for ocean, grass/asphalt strip for land)
       if (c.water) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.68)';
         ctx.lineWidth = 3;
         ctx.beginPath();
         for (let wx = x1; wx <= x2; wx += 14) {
@@ -458,40 +711,45 @@ export class Renderer {
         }
         ctx.stroke();
       } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
         ctx.fillRect(x1 - 1, groundY, x2 - x1 + 2, 5);
       }
 
-      // Country Border Signpost
+      // Hand-painted wooden Country Border Signpost (no emojis!)
       if (i > 0 && segStart >= minWorldX && segStart <= maxWorldX) {
         const sp = this.worldToScreen(segStart, 0);
+        const z = this.zoom;
         ctx.fillStyle = '#5d3a1a';
-        ctx.fillRect(sp.x - 3, sp.y - 54 * this.zoom, 6, 54 * this.zoom);
+        ctx.fillRect(sp.x - 3 * z, sp.y - 56 * z, 6 * z, 56 * z);
         ctx.fillStyle = '#fff7d6';
         ctx.strokeStyle = '#2c1810';
         ctx.lineWidth = 2.5;
-        const bw = 110 * this.zoom;
-        const bh = 28 * this.zoom;
+        const bw = 114 * z;
+        const bh = 28 * z;
         ctx.beginPath();
-        ctx.roundRect(sp.x - bw / 2, sp.y - 68 * this.zoom, bw, bh, 6);
+        ctx.roundRect(sp.x - bw / 2, sp.y - 70 * z, bw, bh, 6);
         ctx.fill();
         ctx.stroke();
+
+        // Painted mini flag badge on left of sign
+        this._drawMiniFlag(ctx, sp.x - bw / 2 + 8 * z, sp.y - 63 * z, 18 * z, 13 * z, c.id);
+
         ctx.fillStyle = '#2c1810';
-        ctx.font = `800 ${Math.max(10, Math.round(11 * this.zoom))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
+        ctx.font = `900 ${Math.max(10, Math.round(11 * z))}px system-ui, sans-serif`;
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${c.flag} ${c.name}`, sp.x, sp.y - 54 * this.zoom);
+        ctx.fillText(c.name.toUpperCase(), sp.x - bw / 2 + 31 * z, sp.y - 56 * z);
       }
     }
 
     // Distance ruler posts every 100m
     const firstMark = Math.max(100, Math.floor(minWorldX / 100) * 100);
-    ctx.font = `700 ${Math.max(9, Math.round(10 * this.zoom))}px system-ui, sans-serif`;
+    ctx.font = `800 ${Math.max(9, Math.round(10 * this.zoom))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     for (let m = firstMark; m <= maxWorldX; m += 100) {
       if (m <= 0) continue;
       const p = this.worldToScreen(m, 0);
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
       ctx.fillRect(p.x - 1, p.y, 2, 10);
       ctx.fillText(`${m}m`, p.x, p.y + 22);
     }
@@ -499,19 +757,61 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawMiniFlag(ctx, x, y, w, h, countryId) {
+    ctx.save();
+    ctx.fillStyle = '#1565c0';
+    if (countryId === 'japan') ctx.fillStyle = '#ffffff';
+    else if (countryId === 'pacific') ctx.fillStyle = '#29b6f6';
+    else if (countryId === 'atlantic') ctx.fillStyle = '#0277bd';
+    else if (countryId === 'newyork') ctx.fillStyle = '#d32f2f';
+    else if (countryId === 'spacecenter') ctx.fillStyle = '#0d1b3e';
+    ctx.fillRect(x, y, w, h);
+
+    if (countryId === 'japan') {
+      ctx.fillStyle = '#d32f2f';
+      ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.32, 0, Math.PI * 2); ctx.fill();
+    } else if (countryId === 'newyork') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y + h * 0.25, w, h * 0.16);
+      ctx.fillRect(x, y + h * 0.62, w, h * 0.16);
+      ctx.fillStyle = '#1565c0';
+      ctx.fillRect(x, y, w * 0.45, h * 0.55);
+    } else if (countryId === 'europe') {
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.3, 0, Math.PI * 2); ctx.stroke();
+    } else if (countryId === 'spacecenter') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.5, y + 2);
+      ctx.lineTo(x + w * 0.72, y + h - 2);
+      ctx.lineTo(x + w * 0.28, y + h - 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (countryId === 'nz' || countryId === 'australia') {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(x + w * 0.18, y, w * 0.12, h * 0.52);
+      ctx.fillRect(x, y + h * 0.2, w * 0.46, h * 0.14);
+      ctx.fillStyle = countryId === 'nz' ? '#ff5252' : '#ffffff';
+      ctx.fillRect(x + w * 0.72, y + h * 0.28, 2, 2);
+      ctx.fillRect(x + w * 0.72, y + h * 0.66, 2, 2);
+    }
+    ctx.strokeStyle = '#2c1810';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+  }
+
   _drawCountryLandmarks(ctx, groundY, country) {
     const z = this.zoom;
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 35, 55, 0.22)';
-
     const spacing = 420;
     const parallax = this.camX * 2.2;
     const offset = -((parallax % spacing) + spacing) % spacing;
 
     for (let x = offset - 100; x < this.width + 250; x += spacing) {
       if (country.landmark === 'nz') {
-        // Cute fluffy sheep silhouettes on NZ hills
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
         ctx.beginPath();
         ctx.arc(x, groundY - 26 * z, 7 * z, 0, Math.PI * 2);
         ctx.arc(x + 7 * z, groundY - 27 * z, 6 * z, 0, Math.PI * 2);
@@ -521,11 +821,8 @@ export class Renderer {
         ctx.arc(x + 12 * z, groundY - 27 * z, 3.5 * z, 0, Math.PI * 2);
         ctx.fill();
       } else if (country.landmark === 'pacific') {
-        // Palm island
         ctx.fillStyle = '#e8c474';
-        ctx.beginPath();
-        ctx.arc(x, groundY - 12 * z, 28 * z, Math.PI, 0);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, groundY - 12 * z, 28 * z, Math.PI, 0); ctx.fill();
         ctx.strokeStyle = '#754c24';
         ctx.lineWidth = 4 * z;
         ctx.beginPath();
@@ -539,8 +836,7 @@ export class Renderer {
           ctx.fill();
         }
       } else if (country.landmark === 'australia') {
-        // Sydney Opera House sails silhouette
-        ctx.fillStyle = 'rgba(255,248,235,0.65)';
+        ctx.fillStyle = 'rgba(255,248,235,0.72)';
         ctx.beginPath();
         ctx.moveTo(x, groundY - 28 * z);
         ctx.quadraticCurveTo(x + 14 * z, groundY - 82 * z, x + 36 * z, groundY - 28 * z);
@@ -549,8 +845,7 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       } else if (country.landmark === 'japan') {
-        // Mount Fuji
-        ctx.fillStyle = 'rgba(65, 86, 130, 0.55)';
+        ctx.fillStyle = 'rgba(65, 86, 130, 0.58)';
         ctx.beginPath();
         ctx.moveTo(x - 65 * z, groundY - 22 * z);
         ctx.lineTo(x - 14 * z, groundY - 115 * z);
@@ -558,8 +853,7 @@ export class Renderer {
         ctx.lineTo(x + 65 * z, groundY - 22 * z);
         ctx.closePath();
         ctx.fill();
-        // Snow cap
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
         ctx.beginPath();
         ctx.moveTo(x - 24 * z, groundY - 92 * z);
         ctx.lineTo(x - 14 * z, groundY - 115 * z);
@@ -571,8 +865,7 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       } else if (country.landmark === 'europe') {
-        // Eiffel Tower silhouette
-        ctx.fillStyle = 'rgba(55, 65, 82, 0.55)';
+        ctx.fillStyle = 'rgba(55, 65, 82, 0.58)';
         ctx.beginPath();
         ctx.moveTo(x - 26 * z, groundY - 24 * z);
         ctx.quadraticCurveTo(x - 6 * z, groundY - 75 * z, x - 3 * z, groundY - 132 * z);
@@ -583,33 +876,26 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       } else if (country.landmark === 'newyork') {
-        // Manhattan Skyline + Empire State + Statue of Liberty!
-        ctx.fillStyle = 'rgba(42, 58, 82, 0.72)';
-        // Skyscrapers
+        ctx.fillStyle = 'rgba(42, 58, 82, 0.76)';
         ctx.fillRect(x - 45 * z, groundY - 98 * z, 22 * z, 80 * z);
         ctx.fillRect(x - 18 * z, groundY - 130 * z, 28 * z, 112 * z);
-        ctx.fillRect(x - 7 * z, groundY - 156 * z, 6 * z, 28 * z); // Empire State spire
+        ctx.fillRect(x - 7 * z, groundY - 156 * z, 6 * z, 28 * z);
         ctx.fillRect(x + 18 * z, groundY - 88 * z, 26 * z, 70 * z);
-        // Glowing windows
-        ctx.fillStyle = 'rgba(255, 232, 130, 0.65)';
+        ctx.fillStyle = 'rgba(255, 232, 130, 0.7)';
         for (let wy = 0; wy < 5; wy++) {
           ctx.fillRect(x - 12 * z, groundY - 120 * z + wy * 16 * z, 5 * z, 7 * z);
           ctx.fillRect(x - 2 * z, groundY - 120 * z + wy * 16 * z, 5 * z, 7 * z);
         }
-        // Statue of Liberty!
         const lx = x + 78 * z;
         ctx.fillStyle = '#5eb8a2';
-        ctx.fillRect(lx - 10 * z, groundY - 46 * z, 20 * z, 28 * z); // pedestal
+        ctx.fillRect(lx - 10 * z, groundY - 46 * z, 20 * z, 28 * z);
         ctx.beginPath();
         ctx.moveTo(lx - 9 * z, groundY - 46 * z);
         ctx.lineTo(lx - 4 * z, groundY - 90 * z);
         ctx.lineTo(lx + 4 * z, groundY - 90 * z);
         ctx.lineTo(lx + 9 * z, groundY - 46 * z);
         ctx.fill();
-        ctx.beginPath();
-        ctx.arc(lx, groundY - 95 * z, 5.5 * z, 0, Math.PI * 2);
-        ctx.fill();
-        // Raised Torch arm
+        ctx.beginPath(); ctx.arc(lx, groundY - 95 * z, 5.5 * z, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#5eb8a2';
         ctx.lineWidth = 3 * z;
         ctx.beginPath();
@@ -617,9 +903,7 @@ export class Renderer {
         ctx.lineTo(lx + 11 * z, groundY - 112 * z);
         ctx.stroke();
         ctx.fillStyle = '#ffbe2e';
-        ctx.beginPath();
-        ctx.arc(lx + 11 * z, groundY - 116 * z, 4 * z, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(lx + 11 * z, groundY - 116 * z, 4 * z, 0, Math.PI * 2); ctx.fill();
       }
     }
     ctx.restore();
@@ -633,115 +917,179 @@ export class Renderer {
 
     if (topRight.x < -120) return;
 
+    const z = this.zoom;
     ctx.save();
-    // Rocky cliff body
+    // Detailed Layered Rocky Cliff
     const cliffGrad = ctx.createLinearGradient(topLeft.x, topRight.y, topRight.x, botRight.y);
-    cliffGrad.addColorStop(0, '#8b6f52');
-    cliffGrad.addColorStop(1, '#59422e');
+    cliffGrad.addColorStop(0, '#967658');
+    cliffGrad.addColorStop(0.5, '#785a3e');
+    cliffGrad.addColorStop(1, '#4f3926');
     ctx.fillStyle = cliffGrad;
     ctx.beginPath();
     ctx.moveTo(topLeft.x, botRight.y + 40);
     ctx.lineTo(topLeft.x, topRight.y);
     ctx.lineTo(topRight.x, topRight.y);
-    ctx.lineTo(topRight.x + 12 * this.zoom, botRight.y + 40);
+    ctx.lineTo(topRight.x + 14 * z, botRight.y + 40);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#2c1810';
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Lush NZ grass cap on top of cliff
-    ctx.fillStyle = '#56b349';
-    ctx.fillRect(topLeft.x, topRight.y - 4, topRight.x - topLeft.x + 2, 12 * this.zoom);
+    // Rock strata lines
+    ctx.strokeStyle = 'rgba(44, 24, 16, 0.25)';
+    ctx.lineWidth = 2;
+    for (let sy = 24 * z; sy < botRight.y - topRight.y; sy += 28 * z) {
+      ctx.beginPath();
+      ctx.moveTo(topLeft.x, topRight.y + sy);
+      ctx.lineTo(topRight.x + sy * 0.08, topRight.y + sy + 4 * z);
+      ctx.stroke();
+    }
 
-    // Draw Equipped Launcher at the edge of the cliff!
-    const lx = topRight.x - 16 * this.zoom;
+    // Lush Grass Cap + overhang tufts
+    ctx.fillStyle = '#56b349';
+    ctx.fillRect(topLeft.x, topRight.y - 4 * z, topRight.x - topLeft.x + 2, 13 * z);
+    ctx.fillStyle = '#3c8532';
+    ctx.fillRect(topLeft.x, topRight.y + 6 * z, topRight.x - topLeft.x + 2, 4 * z);
+
+    // Draw Detailed Equipped Launcher!
+    const lx = topRight.x - 16 * z;
     const ly = topRight.y;
-    const z = this.zoom;
     const lv = physics.upgradeLevels.launcher;
 
     if (lv === 1) {
-      // Springboard
-      ctx.fillStyle = '#8b5a2b';
-      ctx.fillRect(lx - 18 * z, ly - 5 * z, 34 * z, 6 * z);
-      ctx.strokeStyle = '#555';
+      // Illustrated Springboard (bolted base + steel coil + wood plank)
+      ctx.fillStyle = '#546e7a';
+      ctx.fillRect(lx - 22 * z, ly - 5 * z, 28 * z, 5 * z);
+      ctx.strokeStyle = '#ffd54f';
       ctx.lineWidth = 3 * z;
       ctx.beginPath();
-      ctx.moveTo(lx + 6 * z, ly);
-      ctx.lineTo(lx + 6 * z, ly - 10 * z);
+      ctx.moveTo(lx + 4 * z, ly - 2 * z);
+      ctx.lineTo(lx + 10 * z, ly - 6 * z);
+      ctx.lineTo(lx + 2 * z, ly - 10 * z);
+      ctx.lineTo(lx + 8 * z, ly - 14 * z);
       ctx.stroke();
-    } else if (lv === 2) {
-      // Trampoline
+      ctx.fillStyle = '#b07239';
       ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 3 * z;
+      ctx.lineWidth = 2.2 * z;
       ctx.beginPath();
-      ctx.moveTo(lx - 16 * z, ly);
-      ctx.lineTo(lx - 16 * z, ly - 12 * z);
-      ctx.moveTo(lx + 16 * z, ly);
-      ctx.lineTo(lx + 16 * z, ly - 12 * z);
+      ctx.roundRect(lx - 22 * z, ly - 17 * z, 40 * z, 6 * z, 2 * z);
+      ctx.fill(); ctx.stroke();
+    } else if (lv === 2) {
+      // Illustrated Striped Trampoline
+      ctx.strokeStyle = '#37474f';
+      ctx.lineWidth = 3.5 * z;
+      ctx.beginPath();
+      ctx.moveTo(lx - 18 * z, ly); ctx.lineTo(lx - 16 * z, ly - 15 * z);
+      ctx.moveTo(lx + 18 * z, ly); ctx.lineTo(lx + 16 * z, ly - 15 * z);
       ctx.stroke();
-      ctx.fillStyle = '#ff5252';
-      ctx.fillRect(lx - 20 * z, ly - 16 * z, 40 * z, 6 * z);
+      ctx.fillStyle = '#e53935';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath();
+      ctx.roundRect(lx - 22 * z, ly - 19 * z, 44 * z, 7 * z, 3 * z);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd54f';
+      ctx.fillRect(lx - 10 * z, ly - 18 * z, 20 * z, 5 * z);
     } else if (lv === 3) {
-      // Giant Wooden Slingshot
-      ctx.strokeStyle = '#6e4219';
-      ctx.lineWidth = 7 * z;
+      // Giant Wood-Grain Slingshot with Leather Pouch
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 10 * z;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.lineTo(lx, ly - 18 * z);
-      ctx.lineTo(lx - 10 * z, ly - 34 * z);
-      ctx.moveTo(lx, ly - 18 * z);
-      ctx.lineTo(lx + 10 * z, ly - 34 * z);
+      ctx.moveTo(lx, ly); ctx.lineTo(lx, ly - 18 * z);
+      ctx.lineTo(lx - 11 * z, ly - 38 * z);
+      ctx.moveTo(lx, ly - 18 * z); ctx.lineTo(lx + 11 * z, ly - 38 * z);
       ctx.stroke();
-      // Rubber band
-      ctx.strokeStyle = '#e74c3c';
-      ctx.lineWidth = 3 * z;
-      ctx.beginPath();
-      ctx.moveTo(lx - 10 * z, ly - 32 * z);
-      ctx.lineTo(lx - 20 * z, ly - 22 * z);
-      ctx.lineTo(lx + 10 * z, ly - 32 * z);
-      ctx.stroke();
-    } else if (lv === 4) {
-      // Catapult
-      ctx.fillStyle = '#6e4219';
-      ctx.fillRect(lx - 22 * z, ly - 10 * z, 42 * z, 10 * z);
       ctx.strokeStyle = '#8b5a2b';
       ctx.lineWidth = 6 * z;
-      ctx.beginPath();
-      ctx.moveTo(lx + 4 * z, ly - 10 * z);
-      ctx.lineTo(lx - 22 * z, ly - 34 * z);
       ctx.stroke();
-      ctx.fillStyle = '#333';
+      // Stretched rubber bands
+      ctx.strokeStyle = '#e53935';
+      ctx.lineWidth = 3.2 * z;
       ctx.beginPath();
-      ctx.arc(lx - 14 * z, ly, 7 * z, 0, Math.PI * 2);
-      ctx.arc(lx + 12 * z, ly, 7 * z, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(lx - 11 * z, ly - 35 * z);
+      ctx.lineTo(lx - 22 * z, ly - 24 * z);
+      ctx.lineTo(lx + 11 * z, ly - 35 * z);
+      ctx.stroke();
+    } else if (lv === 4) {
+      // Medieval Timber Catapult with Spoked Wheels & Spoon
+      ctx.fillStyle = '#7a4b21';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath();
+      ctx.roundRect(lx - 26 * z, ly - 13 * z, 48 * z, 11 * z, 3 * z);
+      ctx.fill(); ctx.stroke();
+      // Throwing arm
+      ctx.strokeStyle = '#8d5524';
+      ctx.lineWidth = 6.5 * z;
+      ctx.beginPath();
+      ctx.moveTo(lx + 4 * z, ly - 11 * z);
+      ctx.lineTo(lx - 24 * z, ly - 36 * z);
+      ctx.stroke();
+      // Spoon cup
+      ctx.fillStyle = '#5d3a1a';
+      ctx.beginPath();
+      ctx.arc(lx - 26 * z, ly - 36 * z, 8 * z, 0, Math.PI);
+      ctx.fill(); ctx.stroke();
+      // Spoked wheels
+      for (const wx of [lx - 15 * z, lx + 12 * z]) {
+        ctx.fillStyle = '#8b5a2b';
+        ctx.beginPath(); ctx.arc(wx, ly - 2 * z, 8.5 * z, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffd54f';
+        ctx.beginPath(); ctx.arc(wx, ly - 2 * z, 2.5 * z, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (lv >= 5) {
-      // MEGA CANNON!
+      // Detailed Cast-Iron MEGA CANNON with brass rings, carriage & sizzling fuse!
       ctx.save();
-      ctx.translate(lx, ly - 14 * z);
+      ctx.translate(lx, ly - 16 * z);
       ctx.rotate(-physics.aimAngle);
-      ctx.fillStyle = '#2c3e50';
+      // Barrel shadow & metallic gradient
+      const barGrad = ctx.createLinearGradient(0, -14 * z, 0, 14 * z);
+      barGrad.addColorStop(0, '#546e7a');
+      barGrad.addColorStop(0.35, '#2c3e50');
+      barGrad.addColorStop(1, '#1a252f');
+      ctx.fillStyle = barGrad;
       ctx.strokeStyle = '#111';
-      ctx.lineWidth = 3 * z;
+      ctx.lineWidth = 2.8 * z;
       ctx.beginPath();
-      ctx.roundRect(-20 * z, -12 * z, 52 * z, 24 * z, 8 * z);
-      ctx.fill();
-      ctx.stroke();
-      // Gold cannon rings
+      ctx.moveTo(-22 * z, -12 * z);
+      ctx.lineTo(34 * z, -10 * z);
+      ctx.lineTo(36 * z, -13 * z);
+      ctx.lineTo(40 * z, -13 * z);
+      ctx.lineTo(40 * z, 13 * z);
+      ctx.lineTo(36 * z, 13 * z);
+      ctx.lineTo(34 * z, 10 * z);
+      ctx.lineTo(-22 * z, 12 * z);
+      ctx.quadraticCurveTo(-30 * z, 0, -22 * z, -12 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Brass reinforcement bands
       ctx.fillStyle = '#f1c40f';
-      ctx.fillRect(16 * z, -13 * z, 7 * z, 26 * z);
-      ctx.fillRect(-10 * z, -13 * z, 5 * z, 26 * z);
+      ctx.fillRect(14 * z, -11.5 * z, 6 * z, 23 * z);
+      ctx.fillRect(-10 * z, -12 * z, 5 * z, 24 * z);
+      // Sizzling fuse on back
+      ctx.strokeStyle = '#d7ccc8';
+      ctx.lineWidth = 2.5 * z;
+      ctx.beginPath();
+      ctx.moveTo(-26 * z, -4 * z);
+      ctx.quadraticCurveTo(-35 * z, -12 * z, -38 * z, -6 * z);
+      ctx.stroke();
+      // Fuse spark
+      const spk = 4 + Math.sin(this.time * 28) * 2;
+      ctx.fillStyle = '#ffab00';
+      ctx.beginPath(); ctx.arc(-38 * z, -6 * z, spk * z, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff59d';
+      ctx.beginPath(); ctx.arc(-38 * z, -6 * z, (spk * 0.5) * z, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // Cannon wheel
+
+      // Heavy wooden spoked cannon wheel
       ctx.fillStyle = '#8b5a2b';
       ctx.strokeStyle = '#2c1810';
       ctx.lineWidth = 3 * z;
-      ctx.beginPath();
-      ctx.arc(lx - 4 * z, ly - 8 * z, 11 * z, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(lx - 4 * z, ly - 8 * z, 12 * z, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath(); ctx.arc(lx - 4 * z, ly - 8 * z, 4 * z, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     ctx.restore();
@@ -754,10 +1102,10 @@ export class Renderer {
     const z = this.zoom;
     ctx.save();
 
-    // Launch Tower (red steel truss)
+    // Launch Tower
     ctx.strokeStyle = '#c0392b';
     ctx.lineWidth = 3.5 * z;
-    ctx.strokeRect(pad.x - 52 * z, pad.y - 160 * z, 24 * z, 160 * z);
+    ctx.strokeRect(pad.x - 52 * z, pad.y - 165 * z, 24 * z, 165 * z);
     for (let y = 0; y < 160; y += 26) {
       ctx.beginPath();
       ctx.moveTo(pad.x - 52 * z, pad.y - y * z);
@@ -770,39 +1118,43 @@ export class Renderer {
     ctx.strokeStyle = '#2c1810';
     ctx.lineWidth = 2.5 * z;
     ctx.beginPath();
-    ctx.roundRect(pad.x - 14 * z, pad.y - 145 * z, 24 * z, 130 * z, [14 * z, 14 * z, 4 * z, 4 * z]);
-    ctx.fill();
-    ctx.stroke();
+    ctx.roundRect(pad.x - 14 * z, pad.y - 148 * z, 24 * z, 134 * z, [14 * z, 14 * z, 4 * z, 4 * z]);
+    ctx.fill(); ctx.stroke();
 
-    // White Space Shuttle Orbiter!
+    // White Solid Rocket Boosters
+    ctx.fillStyle = '#ecf0f1';
+    ctx.beginPath();
+    ctx.roundRect(pad.x - 24 * z, pad.y - 126 * z, 9 * z, 114 * z, 4 * z);
+    ctx.roundRect(pad.x + 12 * z, pad.y - 126 * z, 9 * z, 114 * z, 4 * z);
+    ctx.fill(); ctx.stroke();
+
+    // White Space Shuttle Orbiter
     ctx.fillStyle = '#f8f9fa';
     ctx.beginPath();
-    ctx.moveTo(pad.x + 8 * z, pad.y - 130 * z);
-    ctx.lineTo(pad.x + 26 * z, pad.y - 82 * z);
-    ctx.lineTo(pad.x + 42 * z, pad.y - 25 * z);
-    ctx.lineTo(pad.x - 22 * z, pad.y - 25 * z);
-    ctx.lineTo(pad.x - 6 * z, pad.y - 82 * z);
+    ctx.moveTo(pad.x + 8 * z, pad.y - 132 * z);
+    ctx.lineTo(pad.x + 26 * z, pad.y - 84 * z);
+    ctx.lineTo(pad.x + 44 * z, pad.y - 24 * z);
+    ctx.lineTo(pad.x - 24 * z, pad.y - 24 * z);
+    ctx.lineTo(pad.x - 6 * z, pad.y - 84 * z);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(); ctx.stroke();
 
-    // Cockpit window
+    // Black thermal nose & cockpit
     ctx.fillStyle = '#1e272e';
-    ctx.beginPath();
-    ctx.arc(pad.x + 8 * z, pad.y - 102 * z, 6 * z, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(pad.x + 8 * z, pad.y - 102 * z, 6 * z, 0, Math.PI * 2); ctx.fill();
 
     // Glowing beacon
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
-    ctx.fillStyle = `rgba(255, 224, 70, ${0.3 + pulse * 0.4})`;
-    ctx.beginPath();
-    ctx.arc(pad.x + 8 * z, pad.y - 165 * z, 18 * z, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = `rgba(255, 224, 70, ${0.3 + pulse * 0.45})`;
+    ctx.beginPath(); ctx.arc(pad.x + 8 * z, pad.y - 168 * z, 18 * z, 0, Math.PI * 2); ctx.fill();
 
     ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#2c1810';
+    ctx.lineWidth = 3;
     ctx.font = `900 ${Math.max(11, Math.round(13 * z))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('🚀 SPACE SHUTTLE ZIEL!', pad.x + 8 * z, pad.y - 185 * z);
+    ctx.strokeText('SPACE SHUTTLE ZIEL', pad.x + 8 * z, pad.y - 188 * z);
+    ctx.fillText('SPACE SHUTTLE ZIEL', pad.x + 8 * z, pad.y - 188 * z);
 
     ctx.restore();
   }
@@ -814,7 +1166,6 @@ export class Renderer {
     const dy = -Math.sin(physics.aimAngle);
 
     ctx.save();
-    // Dotted trajectory arc preview
     for (let i = 1; i <= 7; i++) {
       const t = i / 7;
       const gx = p.x + dx * len * t;
@@ -828,24 +1179,19 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Power bar right next to Kiwi
-    const barX = p.x - 52 * this.zoom;
-    const barY = p.y - 44 * this.zoom;
-    const barW = 12 * this.zoom;
-    const barH = 68 * this.zoom;
+    const barX = p.x - 54 * this.zoom;
+    const barY = p.y - 46 * this.zoom;
+    const barW = 13 * this.zoom;
+    const barH = 70 * this.zoom;
     const normPow = (physics.aimPower - 0.78) / 0.22;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 6);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.58)';
+    ctx.beginPath(); ctx.roundRect(barX, barY, barW, barH, 6); ctx.fill();
 
     const fillH = Math.max(6, barH * normPow);
     const powColor = normPow > 0.75 ? '#2ecc71' : normPow > 0.4 ? '#f1c40f' : '#e74c3c';
     ctx.fillStyle = powColor;
-    ctx.beginPath();
-    ctx.roundRect(barX + 2, barY + barH - fillH + 2, barW - 4, fillH - 4, 4);
-    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(barX + 2, barY + barH - fillH + 2, barW - 4, fillH - 4, 4); ctx.fill();
 
     ctx.restore();
   }
@@ -860,27 +1206,54 @@ export class Renderer {
       if (p.x < -80 || p.x > this.width + 80 || p.y < -80 || p.y > this.height + 80) continue;
 
       if (it.type === 'cash') {
-        // Golden Money Bag
-        ctx.fillStyle = '#ffd54f';
-        ctx.strokeStyle = '#5c3c00';
-        ctx.lineWidth = 2.5 * z;
+        // Hand-drawn cinched Burlap Money Bag
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Top ruffled neck
+        ctx.fillStyle = '#e8c166';
+        ctx.strokeStyle = '#2c1810';
+        ctx.lineWidth = 2.2 * z;
         ctx.beginPath();
-        ctx.arc(p.x, p.y + 2 * z, 12 * z, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#5c3c00';
+        ctx.moveTo(-6 * z, -12 * z);
+        ctx.lineTo(0, -8 * z);
+        ctx.lineTo(6 * z, -12 * z);
+        ctx.lineTo(4 * z, -5 * z);
+        ctx.lineTo(-4 * z, -5 * z);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Plump golden bag body
+        const bg = ctx.createRadialGradient(-3 * z, 0, 2 * z, 0, 3 * z, 13 * z);
+        bg.addColorStop(0, '#ffe885');
+        bg.addColorStop(1, '#d99e26');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.ellipse(0, 3 * z, 11.5 * z, 10.5 * z, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Red rope tie
+        ctx.strokeStyle = '#d32f2f';
+        ctx.lineWidth = 2.5 * z;
+        ctx.beginPath(); ctx.moveTo(-5.5 * z, -6 * z); ctx.lineTo(5.5 * z, -6 * z); ctx.stroke();
+        // Embossed $
+        ctx.fillStyle = '#4e3400';
         ctx.font = `900 ${Math.max(10, Math.round(13 * z))}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('$', p.x, p.y + 3 * z);
+        ctx.fillText('$', 0, 4 * z);
+        ctx.restore();
       } else if (it.type === 'star') {
-        // Glowing Space Star
+        // Glowing Faceted Space Star
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(this.time * 1.5 + it.bobOffset);
+        const halo = ctx.createRadialGradient(0, 0, 4 * z, 0, 0, 24 * z);
+        halo.addColorStop(0, 'rgba(255, 244, 140, 0.7)');
+        halo.addColorStop(1, 'rgba(255, 224, 90, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(0, 0, 24 * z, 0, Math.PI * 2); ctx.fill();
+
+        ctx.rotate(this.time * 1.4 + it.bobOffset);
         ctx.fillStyle = '#fff066';
-        ctx.strokeStyle = '#ff9800';
-        ctx.lineWidth = 2.5 * z;
+        ctx.strokeStyle = '#d67800';
+        ctx.lineWidth = 2.2 * z;
         ctx.beginPath();
         for (let k = 0; k < 10; k++) {
           const r = (k % 2 === 0 ? 15 : 7) * z;
@@ -889,58 +1262,111 @@ export class Renderer {
           else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
         ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, 0, 4 * z, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       } else if (it.type === 'fuel') {
-        // Red Fuel Can
+        // Hand-drawn Red Steel Jerrycan (no emoji!)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Handle & yellow nozzle
+        ctx.strokeStyle = '#2c1810';
+        ctx.lineWidth = 2.4 * z;
+        ctx.strokeRect(-7 * z, -17 * z, 11 * z, 5 * z);
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 3.5 * z;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(5 * z, -12 * z); ctx.lineTo(11 * z, -18 * z); ctx.stroke();
+        // Can body
         ctx.fillStyle = '#e53935';
         ctx.strokeStyle = '#2c1810';
-        ctx.lineWidth = 2.5 * z;
+        ctx.lineWidth = 2.4 * z;
         ctx.beginPath();
-        ctx.roundRect(p.x - 11 * z, p.y - 13 * z, 22 * z, 26 * z, 5 * z);
+        ctx.roundRect(-11 * z, -12 * z, 22 * z, 25 * z, 4 * z);
+        ctx.fill(); ctx.stroke();
+        // Stamped X-ridge
+        ctx.strokeStyle = '#b71c1c';
+        ctx.lineWidth = 2 * z;
+        ctx.beginPath();
+        ctx.moveTo(-7 * z, -6 * z); ctx.lineTo(7 * z, 8 * z);
+        ctx.moveTo(7 * z, -6 * z); ctx.lineTo(-7 * z, 8 * z);
+        ctx.stroke();
+        // Painted yellow fuel droplet
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.moveTo(0, -5 * z);
+        ctx.quadraticCurveTo(5 * z, 2 * z, 0, 6 * z);
+        ctx.quadraticCurveTo(-5 * z, 2 * z, 0, -5 * z);
         ctx.fill();
-        ctx.stroke();
-        // Nozzle
-        ctx.fillStyle = '#ffd54f';
-        ctx.fillRect(p.x + 2 * z, p.y - 18 * z, 6 * z, 6 * z);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `900 ${Math.max(9, Math.round(12 * z))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('⛽', p.x, p.y + 1 * z);
+        ctx.restore();
       } else if (it.type === 'updraft') {
-        // Glowing Updraft Wind Ring
+        // Swirling Thermal Wind Streamlines
         const pulse = 1 + Math.sin(this.time * 5 + it.bobOffset) * 0.1;
-        ctx.strokeStyle = 'rgba(130, 245, 255, 0.9)';
-        ctx.lineWidth = 4 * z;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.strokeStyle = 'rgba(130, 245, 255, 0.92)';
+        ctx.lineWidth = 3.4 * z;
+        ctx.beginPath(); ctx.ellipse(0, 4 * z, 20 * z * pulse, 8 * z * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(220, 255, 255, 0.85)';
+        ctx.lineWidth = 2.6 * z;
+        ctx.beginPath(); ctx.ellipse(0, -4 * z, 15 * z * pulse, 6 * z * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+        // Rising wind chevrons
+        const shift = ((this.time * 24) % 14) * z;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.8 * z;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, 20 * z * pulse, 10 * z * pulse, 0, 0, Math.PI * 2);
+        ctx.moveTo(-6 * z, 2 * z - shift * 0.5);
+        ctx.lineTo(0, -5 * z - shift * 0.5);
+        ctx.lineTo(6 * z, 2 * z - shift * 0.5);
         ctx.stroke();
-        // Up arrows
-        ctx.fillStyle = '#e0ffff';
-        ctx.font = `900 ${Math.max(11, Math.round(16 * z))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('▲', p.x, p.y - 2 * z);
+        ctx.restore();
       } else if (it.type === 'balloon') {
-        // Striped Hot-Air Balloon
+        // Detailed Multi-Gore Hot-Air Balloon with Burner & Wicker Basket
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Suspension ropes
+        ctx.strokeStyle = '#4e342e';
+        ctx.lineWidth = 1.6 * z;
+        ctx.beginPath();
+        ctx.moveTo(-7 * z, 11 * z); ctx.lineTo(-5 * z, 21 * z);
+        ctx.moveTo(7 * z, 11 * z); ctx.lineTo(5 * z, 21 * z);
+        ctx.stroke();
+        // Burner flame glow
+        ctx.fillStyle = '#ffab00';
+        ctx.beginPath(); ctx.arc(0, 14 * z, 3.5 * z, 0, Math.PI * 2); ctx.fill();
+        // Balloon teardrop envelope
         ctx.fillStyle = it.color || '#ff5252';
         ctx.strokeStyle = '#2c1810';
-        ctx.lineWidth = 2.5 * z;
+        ctx.lineWidth = 2.4 * z;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - 4 * z, 20 * z, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(-8 * z, 11 * z);
+        ctx.bezierCurveTo(-24 * z, 0, -24 * z, -24 * z, 0, -24 * z);
+        ctx.bezierCurveTo(24 * z, -24 * z, 24 * z, 0, 8 * z, 11 * z);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Center contrast gore stripe
+        ctx.fillStyle = it.stripe || '#ffe066';
+        ctx.beginPath();
+        ctx.moveTo(-3 * z, 11 * z);
+        ctx.bezierCurveTo(-9 * z, -2 * z, -9 * z, -24 * z, 0, -24 * z);
+        ctx.bezierCurveTo(9 * z, -24 * z, 9 * z, -2 * z, 3 * z, 11 * z);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Woven Wicker Basket
+        ctx.fillStyle = '#a16b3b';
+        ctx.beginPath();
+        ctx.roundRect(-7 * z, 20 * z, 14 * z, 10 * z, 2 * z);
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#6d4521';
+        ctx.lineWidth = 1.2 * z;
+        ctx.beginPath();
+        ctx.moveTo(-7 * z, 25 * z); ctx.lineTo(7 * z, 25 * z);
+        ctx.moveTo(0, 20 * z); ctx.lineTo(0, 30 * z);
         ctx.stroke();
-        // Highlight stripe
-        ctx.fillStyle = 'rgba(255,255,255,0.38)';
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y - 4 * z, 8 * z, 19 * z, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Basket
-        ctx.fillStyle = '#8b5a2b';
-        ctx.fillRect(p.x - 6 * z, p.y + 18 * z, 12 * z, 9 * z);
-        ctx.strokeRect(p.x - 6 * z, p.y + 18 * z, 12 * z, 9 * z);
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -948,229 +1374,580 @@ export class Renderer {
 
   _drawKiwi(ctx, physics) {
     const p = this.worldToScreen(physics.x, physics.y);
-    const z = this.zoom * 1.05;
+    const z = this.zoom * 1.12;
     const gliderLv = physics.upgradeLevels.glider;
     const boosterLv = physics.upgradeLevels.booster;
     const bounceLv = physics.upgradeLevels.bounce;
+    const speed = Math.hypot(physics.vx, physics.vy);
+    const inSpace = physics.y >= PHYSICS.SPACE_START_ALT || gliderLv >= 5;
 
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(-physics.angle);
 
-    // 1) Bounce Gear under feet
-    if (bounceLv >= 3) {
-      // Pogo Stick / Spring
-      ctx.strokeStyle = '#e74c3c';
-      ctx.lineWidth = 3.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(0, 12 * z);
-      ctx.lineTo(0, 26 * z);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffd54f';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(-6 * z, 26 * z);
-      ctx.lineTo(6 * z, 26 * z);
-      ctx.stroke();
-    } else if (bounceLv >= 1) {
-      // Little spring coils
-      ctx.strokeStyle = '#f1c40f';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(-4 * z, 14 * z);
-      ctx.lineTo(-4 * z, 20 * z);
-      ctx.moveTo(4 * z, 14 * z);
-      ctx.lineTo(4 * z, 20 * z);
-      ctx.stroke();
-    }
+    // 1) Detailed Bounce Gear underneath Kiwi
+    this._drawBounceGear(ctx, z, bounceLv);
 
-    // 2) Glider / Wings on back
-    if (gliderLv === 1) {
-      // Paper Kite + tail
-      ctx.fillStyle = '#ff6b4a';
-      ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(-26 * z, -14 * z);
-      ctx.lineTo(14 * z, -24 * z);
-      ctx.lineTo(4 * z, -6 * z);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (gliderLv === 2) {
-      // Cardboard Wings
-      ctx.fillStyle = '#d4a36a';
-      ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.roundRect(-24 * z, -22 * z, 38 * z, 12 * z, 4 * z);
-      ctx.fill();
-      ctx.stroke();
-    } else if (gliderLv === 3) {
-      // Hang Glider Delta Wing
-      ctx.fillStyle = '#ff9800';
-      ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(-30 * z, -16 * z);
-      ctx.lineTo(22 * z, -24 * z);
-      ctx.lineTo(6 * z, -8 * z);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (gliderLv === 4) {
-      // Carbon Glider
-      ctx.fillStyle = '#2c3e50';
-      ctx.strokeStyle = '#00e5ff';
-      ctx.lineWidth = 2.5 * z;
-      ctx.beginPath();
-      ctx.moveTo(-34 * z, -15 * z);
-      ctx.lineTo(26 * z, -25 * z);
-      ctx.lineTo(8 * z, -7 * z);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (gliderLv >= 5) {
-      // Space Wings!
-      ctx.fillStyle = '#f5f6fa';
-      ctx.strokeStyle = '#ffd54f';
-      ctx.lineWidth = 3 * z;
-      ctx.beginPath();
-      ctx.moveTo(-38 * z, -14 * z);
-      ctx.lineTo(28 * z, -26 * z);
-      ctx.lineTo(12 * z, -6 * z);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
+    // 2) Back-layer Glider (drawn behind body/harness)
+    this._drawGliderBack(ctx, z, gliderLv, physics);
 
-    // 3) Booster / Rocket Pack
-    if (boosterLv >= 1) {
-      const bCol = boosterLv >= 5 ? '#3498db' : boosterLv >= 4 ? '#95a5a6' : '#d63031';
-      ctx.fillStyle = bCol;
-      ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 2.4 * z;
-      ctx.beginPath();
-      ctx.roundRect(-24 * z, -4 * z, 18 * z, 11 * z, 4 * z);
-      ctx.fill();
-      ctx.stroke();
+    // 3) Detailed Booster / Rocket / Jetpack
+    this._drawBooster(ctx, z, boosterLv, physics.isBoosting);
 
-      // Active Flame Cone
-      if (physics.isBoosting) {
-        const flicker = 0.8 + Math.random() * 0.45;
-        ctx.fillStyle = boosterLv >= 5 ? '#5ce1ff' : '#ff7b00';
-        ctx.beginPath();
-        ctx.moveTo(-24 * z, -3 * z);
-        ctx.lineTo(-24 * z - (22 + boosterLv * 5) * z * flicker, 1.5 * z);
-        ctx.lineTo(-24 * z, 6 * z);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#fff59d';
-        ctx.beginPath();
-        ctx.moveTo(-24 * z, -1 * z);
-        ctx.lineTo(-24 * z - (12 + boosterLv * 3) * z * flicker, 1.5 * z);
-        ctx.lineTo(-24 * z, 4 * z);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-
-    // 4) Kicking Kiwi Feet
-    const kick = physics.phase === 'FLYING' ? Math.sin(this.time * 18) * 4 * z : 0;
-    ctx.strokeStyle = '#e69b35';
-    ctx.lineWidth = 3 * z;
+    // 4) Articulated Orange Legs & 3-Toed Feet
+    const kick = physics.phase === 'FLYING' ? Math.sin(this.time * (12 + Math.min(18, speed * 0.2))) * 4.5 * z : 0;
+    const tuck = Math.min(1, speed / 55) * 4 * z;
+    ctx.strokeStyle = '#2c1810';
+    ctx.lineWidth = 4.6 * z;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-3 * z, 10 * z);
-    ctx.lineTo(-7 * z + kick, 18 * z);
-    ctx.moveTo(4 * z, 10 * z);
-    ctx.lineTo(2 * z - kick, 18 * z);
-    ctx.stroke();
+    ctx.lineJoin = 'round';
+    const drawLeg = (ox, k) => {
+      const fx = ox - 4 * z - tuck + k;
+      const fy = 18.5 * z - tuck * 0.4;
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 4.6 * z;
+      ctx.beginPath(); ctx.moveTo(ox, 10 * z); ctx.lineTo(fx, fy); ctx.lineTo(fx + 5 * z, fy + 1.5 * z); ctx.stroke();
+      ctx.strokeStyle = bounceLv === 1 ? '#e53935' : '#f09c2b';
+      ctx.lineWidth = 2.6 * z;
+      ctx.beginPath(); ctx.moveTo(ox, 10 * z); ctx.lineTo(fx, fy); ctx.lineTo(fx + 5 * z, fy + 1.5 * z); ctx.stroke();
+      if (bounceLv === 1) {
+        // Cute Red Rubber Boot!
+        ctx.fillStyle = '#e53935';
+        ctx.strokeStyle = '#2c1810';
+        ctx.lineWidth = 1.6 * z;
+        ctx.beginPath(); ctx.roundRect(fx - 3 * z, fy - 3 * z, 9 * z, 5.5 * z, 2 * z); ctx.fill(); ctx.stroke();
+      }
+    };
+    drawLeg(-3.5 * z, kick);
+    drawLeg(4.5 * z, -kick);
 
-    // 5) Kiwi Round Fuzzy Body
-    ctx.fillStyle = '#8d5524';
+    // 5) Detailed Feathered Kiwi Body
+    const bodyGrad = ctx.createRadialGradient(-2 * z, -2 * z, 3 * z, 0, 2 * z, 19 * z);
+    bodyGrad.addColorStop(0, '#ab6b34');
+    bodyGrad.addColorStop(0.65, '#874f20');
+    bodyGrad.addColorStop(1, '#5e3412');
+    ctx.fillStyle = bodyGrad;
     ctx.strokeStyle = '#2c1810';
     ctx.lineWidth = 2.8 * z;
     ctx.beginPath();
-    ctx.ellipse(0, 2 * z, 16 * z, 13 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Belly highlight
-    ctx.fillStyle = '#aa6c36';
-    ctx.beginPath();
-    ctx.ellipse(0, 5 * z, 10 * z, 7.5 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 6) Long Curved Kiwi Beak
-    ctx.fillStyle = '#f3b63a';
-    ctx.strokeStyle = '#2c1810';
-    ctx.lineWidth = 2.4 * z;
-    ctx.beginPath();
-    ctx.moveTo(19 * z, -5 * z);
-    ctx.quadraticCurveTo(32 * z, -2 * z, 38 * z, 4 * z);
-    ctx.quadraticCurveTo(30 * z, 3 * z, 18 * z, 1 * z);
+    // Pear-shaped feathered kiwi silhouette with tail tufts
+    ctx.moveTo(-16 * z, 1 * z);
+    ctx.quadraticCurveTo(-19 * z, -5 * z, -13 * z, -8 * z);
+    ctx.quadraticCurveTo(-4 * z, -14 * z, 10 * z, -9 * z);
+    ctx.quadraticCurveTo(17 * z, -4 * z, 15 * z, 6 * z);
+    ctx.quadraticCurveTo(10 * z, 15 * z, -4 * z, 14 * z);
+    ctx.quadraticCurveTo(-16 * z, 12 * z, -19 * z, 5 * z);
+    ctx.lineTo(-15.5 * z, 3 * z);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 7) Kiwi Head
-    ctx.fillStyle = '#8d5524';
+    // Soft tan belly plumage
+    ctx.fillStyle = '#be824a';
     ctx.beginPath();
-    ctx.arc(14 * z, -5 * z, 10 * z, 0, Math.PI * 2);
+    ctx.ellipse(2 * z, 6.5 * z, 9.5 * z, 5.8 * z, -0.1, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
 
-    // 8) Eye (Expressive!)
-    ctx.fillStyle = '#ffffff';
+    // Subtle hand-drawn feather texture strokes
+    ctx.strokeStyle = 'rgba(65, 32, 10, 0.42)';
+    ctx.lineWidth = 1.4 * z;
+    for (const [fx, fy] of [[-9, 1], [-4, -3], [-2, 4], [4, 1], [-8, 7]]) {
+      ctx.beginPath();
+      ctx.arc(fx * z, fy * z, 3 * z, 0.2, 1.8);
+      ctx.stroke();
+    }
+
+    // Leather harness straps holding gear
+    if (gliderLv > 0 || boosterLv > 0) {
+      ctx.strokeStyle = '#3e2723';
+      ctx.lineWidth = 3.2 * z;
+      ctx.beginPath();
+      ctx.moveTo(-5 * z, -10 * z); ctx.quadraticCurveTo(-1 * z, 3 * z, -6 * z, 13 * z);
+      ctx.moveTo(4 * z, -9 * z); ctx.quadraticCurveTo(7 * z, 2 * z, 3 * z, 13 * z);
+      ctx.stroke();
+      // Gold harness buckle
+      ctx.fillStyle = '#ffd54f';
+      ctx.fillRect(-3.5 * z, 1 * z, 4.5 * z, 4 * z);
+    }
+
+    // Tiny flapping kiwi wing if Lv 0 (adorable!)
+    if (gliderLv === 0) {
+      const flap = Math.sin(this.time * 24) * 0.6;
+      ctx.save();
+      ctx.translate(1 * z, 0);
+      ctx.rotate(flap);
+      ctx.fillStyle = '#754218';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2 * z;
+      ctx.beginPath();
+      ctx.ellipse(-2 * z, 2 * z, 6.5 * z, 3.8 * z, -0.4, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6) Fluttering Red Silk Aviator Scarf (when glider or booster owned!)
+    if ((gliderLv >= 1 || boosterLv >= 1) && !inSpace) {
+      const wave1 = Math.sin(this.time * 16) * 4 * z;
+      const wave2 = Math.cos(this.time * 19) * 5 * z;
+      ctx.fillStyle = '#e53935';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2 * z;
+      ctx.beginPath();
+      ctx.moveTo(9 * z, -2 * z);
+      ctx.quadraticCurveTo(-4 * z, -4 * z + wave1, -24 * z, -2 * z + wave2);
+      ctx.lineTo(-22 * z, 4 * z + wave2);
+      ctx.quadraticCurveTo(-3 * z, 2 * z + wave1, 10 * z, 3 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // 7) Detailed Curved Kiwi Beak (opens excitedly on boost/dive!)
+    const mouthOpen = physics.isBoosting || speed > 55;
+    const beakGrad = ctx.createLinearGradient(18 * z, -6 * z, 40 * z, 5 * z);
+    beakGrad.addColorStop(0, '#ffd460');
+    beakGrad.addColorStop(1, '#e09a24');
+    ctx.fillStyle = beakGrad;
+    ctx.strokeStyle = '#2c1810';
+    ctx.lineWidth = 2.3 * z;
+    // Upper mandible
     ctx.beginPath();
-    ctx.arc(17 * z, -7 * z, 4.4 * z, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.moveTo(18 * z, -6.5 * z);
+    ctx.quadraticCurveTo(32 * z, -3.5 * z, 40 * z, 3.5 * z);
+    ctx.quadraticCurveTo(30 * z, 1.5 * z, 18 * z, -0.5 * z);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Lower mandible (slightly parted when cheering!)
+    ctx.beginPath();
+    ctx.moveTo(18 * z, -0.5 * z);
+    ctx.quadraticCurveTo(28 * z, (mouthOpen ? 4.2 : 1.8) * z, (mouthOpen ? 35 : 38) * z, (mouthOpen ? 6.5 : 3.5) * z);
+    ctx.quadraticCurveTo(27 * z, (mouthOpen ? 6.0 : 3.2) * z, 17 * z, 2.2 * z);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Nostril dot near beak tip (real kiwis have nostrils at the tip!)
+    ctx.fillStyle = '#2c1810';
+    ctx.beginPath(); ctx.arc(34 * z, 1 * z, 1 * z, 0, Math.PI * 2); ctx.fill();
+
+    // 8) Kiwi Head with Crown Feather Tuft
+    const headGrad = ctx.createRadialGradient(12 * z, -9 * z, 2 * z, 14 * z, -6 * z, 11 * z);
+    headGrad.addColorStop(0, '#b06e35');
+    headGrad.addColorStop(1, '#78441a');
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = '#2c1810';
+    ctx.lineWidth = 2.6 * z;
+    ctx.beginPath();
+    ctx.arc(14 * z, -6 * z, 10.2 * z, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Cute crown feather tuft
+    if (gliderLv < 2 && !inSpace) {
+      ctx.fillStyle = '#8d5524';
+      ctx.beginPath();
+      ctx.moveTo(11 * z, -15 * z);
+      ctx.quadraticCurveTo(8 * z, -21 * z, 14 * z, -17 * z);
+      ctx.quadraticCurveTo(16 * z, -22 * z, 17 * z, -15 * z);
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Leather Aviator Cap (glider Lv 2-4, when not in full Space Helmet)
+    if (gliderLv >= 2 && !inSpace) {
+      ctx.fillStyle = '#5d3a1a';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.2 * z;
+      ctx.beginPath();
+      ctx.arc(13.5 * z, -6.5 * z, 10.6 * z, Math.PI * 0.92, Math.PI * 1.92);
+      ctx.quadraticCurveTo(11 * z, -2 * z, 5 * z, -1 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Expressive Eye & Aviator Goggles
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = gliderLv >= 2 && !inSpace ? '#d4a017' : '#2c1810';
+    ctx.lineWidth = (gliderLv >= 2 && !inSpace ? 3.0 : 2.2) * z;
+    ctx.beginPath();
+    ctx.arc(17.5 * z, -7.5 * z, 4.6 * z, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
 
     if (physics.dizzy) {
-      // X-eyes on dizzy crash
       ctx.strokeStyle = '#111';
       ctx.lineWidth = 2 * z;
       ctx.beginPath();
-      ctx.moveTo(15 * z, -9 * z);
-      ctx.lineTo(19 * z, -5 * z);
-      ctx.moveTo(19 * z, -9 * z);
-      ctx.lineTo(15 * z, -5 * z);
+      ctx.moveTo(15.5 * z, -9.5 * z); ctx.lineTo(19.5 * z, -5.5 * z);
+      ctx.moveTo(19.5 * z, -9.5 * z); ctx.lineTo(15.5 * z, -5.5 * z);
       ctx.stroke();
+      // Orbiting dizzy stars!
+      for (let s = 0; s < 3; s++) {
+        const a = this.time * 5 + (s * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(14 * z + Math.cos(a) * 12 * z, -21 * z + Math.sin(a) * 4 * z, 2.5 * z, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
       ctx.fillStyle = '#1a1a1a';
-      ctx.beginPath();
-      ctx.arc(18.2 * z, -7 * z, 2.2 * z, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(18.7 * z, -7.5 * z, 2.3 * z, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(19 * z, -7.8 * z, 0.9 * z, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(19.6 * z, -8.5 * z, 0.95 * z, 0, Math.PI * 2); ctx.fill();
+      // Determined eyebrow when boosting or aiming
+      if (physics.isBoosting || physics.phase === 'AIMING') {
+        ctx.strokeStyle = '#2c1810';
+        ctx.lineWidth = 2.4 * z;
+        ctx.beginPath();
+        ctx.moveTo(13.5 * z, -13.5 * z);
+        ctx.lineTo(21.5 * z, -11.2 * z);
+        ctx.stroke();
+      }
     }
 
-    // 9) Aviator Goggles or Space Helmet!
-    const inSpace = physics.y >= PHYSICS.SPACE_START_ALT || gliderLv >= 5;
+    // Rosy cheek blush
+    ctx.fillStyle = 'rgba(255, 110, 110, 0.35)';
+    ctx.beginPath(); ctx.ellipse(15 * z, -2.5 * z, 2.8 * z, 1.7 * z, 0, 0, Math.PI * 2); ctx.fill();
+
+    // 9) Glossy Astronaut Bubble Space Helmet (Lv 5 glider OR in Stratosphere/Space!)
     if (inSpace) {
-      // Translucent Astronaut Bubble Helmet!
-      ctx.fillStyle = 'rgba(180, 240, 255, 0.28)';
-      ctx.strokeStyle = '#e0f7fa';
+      // White space collar ring
+      ctx.fillStyle = '#eceff1';
+      ctx.strokeStyle = '#2c1810';
       ctx.lineWidth = 2.2 * z;
       ctx.beginPath();
-      ctx.arc(15 * z, -5 * z, 14.5 * z, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (gliderLv >= 2) {
-      // Aviator goggle strap
-      ctx.strokeStyle = '#2c1810';
-      ctx.lineWidth = 3 * z;
+      ctx.ellipse(12 * z, 3 * z, 10 * z, 3.8 * z, -0.35, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      // Glass dome
+      const helmGrad = ctx.createRadialGradient(11 * z, -12 * z, 2 * z, 15 * z, -5 * z, 16 * z);
+      helmGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      helmGrad.addColorStop(0.55, 'rgba(130, 225, 255, 0.22)');
+      helmGrad.addColorStop(1, 'rgba(80, 185, 255, 0.38)');
+      ctx.fillStyle = helmGrad;
+      ctx.strokeStyle = '#e0f7fa';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath(); ctx.arc(15 * z, -5.5 * z, 15.2 * z, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Curved glossy reflection arc
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2.2 * z;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(15 * z, -5.5 * z, 11.5 * z, Math.PI * 1.15, Math.PI * 1.55); ctx.stroke();
+      // Tiny helmet antenna
+      ctx.strokeStyle = '#cfd8dc';
+      ctx.lineWidth = 1.8 * z;
+      ctx.beginPath(); ctx.moveTo(4 * z, -14 * z); ctx.lineTo(1 * z, -24 * z); ctx.stroke();
+      ctx.fillStyle = '#ff5252';
+      ctx.beginPath(); ctx.arc(1 * z, -24 * z, 2.2 * z, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 10) Hang Glider A-Frame Control Bar in front of Kiwi (Lv 3+)
+    if (gliderLv === 3) {
+      ctx.strokeStyle = '#cfd8dc';
+      ctx.lineWidth = 2.2 * z;
       ctx.beginPath();
-      ctx.moveTo(4 * z, -7 * z);
-      ctx.lineTo(13 * z, -7 * z);
+      ctx.moveTo(4 * z, -17 * z);
+      ctx.lineTo(9 * z, 3 * z);
+      ctx.lineTo(2 * z, 3 * z);
       ctx.stroke();
     }
 
+    ctx.restore();
+  }
+
+  _drawBounceGear(ctx, z, bounceLv) {
+    if (bounceLv <= 1) return;
+    if (bounceLv === 2) {
+      // Twin coiled steel heel springs
+      ctx.strokeStyle = '#cfd8dc';
+      ctx.lineWidth = 2.4 * z;
+      for (const sx of [-4 * z, 4 * z]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, 14 * z);
+        ctx.lineTo(sx - 3 * z, 17 * z);
+        ctx.lineTo(sx + 3 * z, 20 * z);
+        ctx.lineTo(sx - 2 * z, 23 * z);
+        ctx.stroke();
+      }
+    } else if (bounceLv === 3) {
+      // Full Illustrated Pogo Stick!
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 5 * z;
+      ctx.beginPath(); ctx.moveTo(1 * z, 11 * z); ctx.lineTo(1 * z, 28 * z); ctx.stroke();
+      ctx.strokeStyle = '#e53935';
+      ctx.lineWidth = 3 * z;
+      ctx.beginPath(); ctx.moveTo(1 * z, 11 * z); ctx.lineTo(1 * z, 28 * z); ctx.stroke();
+      // Coiled spring & footrests
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 2.2 * z;
+      ctx.beginPath();
+      ctx.moveTo(-4 * z, 21 * z); ctx.lineTo(6 * z, 21 * z);
+      ctx.moveTo(-3 * z, 24 * z); ctx.lineTo(5 * z, 25 * z);
+      ctx.moveTo(-3 * z, 26 * z); ctx.lineTo(5 * z, 27 * z);
+      ctx.stroke();
+      ctx.fillStyle = '#2c1810';
+      ctx.beginPath(); ctx.arc(1 * z, 29 * z, 3.2 * z, 0, Math.PI * 2); ctx.fill();
+    } else if (bounceLv >= 4) {
+      // Sci-Fi Super Bounce Repulsor Pad
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth = 3 * z;
+      ctx.beginPath();
+      ctx.ellipse(0, 23 * z, 12 * z, 4 * z, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.35)';
+      ctx.fill();
+    }
+  }
+
+  _drawGliderBack(ctx, z, gliderLv, physics) {
+    if (gliderLv <= 0) return;
+
+    if (gliderLv === 1) {
+      // Lv 1: Hand-drawn Paper Kite with wooden cross-spars & fluttering bow tail!
+      const tailWave = Math.sin(this.time * 14) * 5 * z;
+      // Fluttering tail string + bows
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 1.6 * z;
+      ctx.beginPath();
+      ctx.moveTo(-28 * z, -17 * z);
+      ctx.quadraticCurveTo(-40 * z, -14 * z + tailWave, -52 * z, -18 * z - tailWave);
+      ctx.stroke();
+      for (const [bx, by, col] of [[-36, -15.5, '#ffeb3b'], [-44, -16, '#4fc3f7'], [-51, -18, '#ff5252']]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(bx * z, by * z + tailWave * 0.4);
+        ctx.lineTo((bx - 3) * z, (by - 3) * z + tailWave * 0.4);
+        ctx.lineTo((bx + 3) * z, (by + 3) * z + tailWave * 0.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Kite diamond sail (2-tone red & yellow)
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      ctx.fillStyle = '#ff5722';
+      ctx.beginPath();
+      ctx.moveTo(-29 * z, -17 * z);
+      ctx.lineTo(-4 * z, -30 * z);
+      ctx.lineTo(18 * z, -24 * z);
+      ctx.lineTo(1 * z, -10 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Yellow upper panel
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.moveTo(-29 * z, -17 * z);
+      ctx.lineTo(-4 * z, -30 * z);
+      ctx.lineTo(1 * z, -10 * z);
+      ctx.closePath();
+      ctx.fill();
+      // Wooden cross-spars
+      ctx.strokeStyle = '#6d4c41';
+      ctx.lineWidth = 2.2 * z;
+      ctx.beginPath();
+      ctx.moveTo(-29 * z, -17 * z); ctx.lineTo(18 * z, -24 * z);
+      ctx.moveTo(-4 * z, -30 * z); ctx.lineTo(1 * z, -10 * z);
+      ctx.stroke();
+    } else if (gliderLv === 2) {
+      // Lv 2: Corrugated Cardboard Wings with silver duct tape & lightning doodle!
+      ctx.fillStyle = '#c9935b';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath();
+      ctx.roundRect(-28 * z, -25 * z, 46 * z, 14 * z, 3 * z);
+      ctx.fill(); ctx.stroke();
+      // Corrugated lines
+      ctx.strokeStyle = '#9c6b3b';
+      ctx.lineWidth = 1.4 * z;
+      ctx.beginPath();
+      ctx.moveTo(-25 * z, -20 * z); ctx.lineTo(15 * z, -20 * z);
+      ctx.moveTo(-25 * z, -15 * z); ctx.lineTo(15 * z, -15 * z);
+      ctx.stroke();
+      // Silver duct tape strips!
+      ctx.fillStyle = '#cfd8dc';
+      ctx.fillRect(-16 * z, -26 * z, 6 * z, 16 * z);
+      ctx.fillRect(4 * z, -26 * z, 5 * z, 16 * z);
+      // Hand-drawn yellow lightning bolt
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.moveTo(-5 * z, -23 * z); ctx.lineTo(-9 * z, -17 * z);
+      ctx.lineTo(-4 * z, -17 * z); ctx.lineTo(-6 * z, -12 * z);
+      ctx.lineTo(0, -19 * z); ctx.lineTo(-4 * z, -19 * z);
+      ctx.closePath();
+      ctx.fill();
+    } else if (gliderLv === 3) {
+      // Lv 3: Multi-panel Battened Hang Glider
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.5 * z;
+      // Main curved airfoil wing
+      ctx.fillStyle = '#ff8f00';
+      ctx.beginPath();
+      ctx.moveTo(-34 * z, -15 * z);
+      ctx.quadraticCurveTo(-8 * z, -34 * z, 26 * z, -25 * z);
+      ctx.quadraticCurveTo(6 * z, -16 * z, -34 * z, -15 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Bright yellow leading panel
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.moveTo(-18 * z, -22 * z);
+      ctx.quadraticCurveTo(-4 * z, -32 * z, 26 * z, -25 * z);
+      ctx.lineTo(2 * z, -20 * z);
+      ctx.closePath();
+      ctx.fill();
+      // Wing batten ribs
+      ctx.strokeStyle = '#b7410e';
+      ctx.lineWidth = 1.6 * z;
+      for (const rx of [-18, -6, 6]) {
+        ctx.beginPath(); ctx.moveTo(rx * z, -26 * z); ctx.lineTo((rx - 4) * z, -17 * z); ctx.stroke();
+      }
+      // Aluminum support mast
+      ctx.strokeStyle = '#b0bec5';
+      ctx.lineWidth = 2.6 * z;
+      ctx.beginPath(); ctx.moveTo(-4 * z, -18 * z); ctx.lineTo(-2 * z, -8 * z); ctx.stroke();
+    } else if (gliderLv === 4) {
+      // Lv 4: Sleek Aerodynamic Carbon-Fiber Glider with Cyan Winglets
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      const cg = ctx.createLinearGradient(-36 * z, -28 * z, 28 * z, -14 * z);
+      cg.addColorStop(0, '#1c2833');
+      cg.addColorStop(0.5, '#34495e');
+      cg.addColorStop(1, '#1c2833');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(-38 * z, -14 * z);
+      ctx.quadraticCurveTo(-8 * z, -33 * z, 28 * z, -24 * z);
+      ctx.lineTo(14 * z, -15 * z);
+      ctx.quadraticCurveTo(-12 * z, -18 * z, -38 * z, -14 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Cyan aero accent stripe
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath(); ctx.moveTo(-30 * z, -17 * z); ctx.quadraticCurveTo(-4 * z, -27 * z, 24 * z, -23 * z); ctx.stroke();
+      // Swept vertical winglet + glowing tip LED
+      ctx.fillStyle = '#00e5ff';
+      ctx.beginPath();
+      ctx.moveTo(-38 * z, -14 * z); ctx.lineTo(-43 * z, -24 * z); ctx.lineTo(-32 * z, -18 * z); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (gliderLv >= 5) {
+      // Lv 5: NASA Space-Shuttle Ceramic Delta Wings with Heat Shield Tiles & Gold Foil!
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.5 * z;
+      ctx.fillStyle = '#f8f9fa';
+      ctx.beginPath();
+      ctx.moveTo(-42 * z, -12 * z);
+      ctx.quadraticCurveTo(-10 * z, -36 * z, 32 * z, -26 * z);
+      ctx.lineTo(18 * z, -13 * z);
+      ctx.quadraticCurveTo(-12 * z, -16 * z, -42 * z, -12 * z);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Black ceramic thermal leading-edge tiles
+      ctx.strokeStyle = '#263238';
+      ctx.lineWidth = 3.5 * z;
+      ctx.beginPath(); ctx.moveTo(-36 * z, -16 * z); ctx.quadraticCurveTo(-8 * z, -34 * z, 30 * z, -25 * z); ctx.stroke();
+      // Gold thermal foil emblem
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath(); ctx.roundRect(-14 * z, -24 * z, 18 * z, 6 * z, 2 * z); ctx.fill();
+      // Vertical space stabilizer fin
+      ctx.fillStyle = '#eceff1';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2 * z;
+      ctx.beginPath();
+      ctx.moveTo(-40 * z, -13 * z); ctx.lineTo(-47 * z, -28 * z); ctx.lineTo(-30 * z, -19 * z); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  _drawBooster(ctx, z, boosterLv, isBoosting) {
+    if (boosterLv <= 0) return;
+
+    ctx.save();
+    if (boosterLv === 1) {
+      // Lv 1: Bundle of 3 red Firecrackers tied with twine
+      for (const oy of [-5, -1, 3]) {
+        ctx.fillStyle = '#e53935';
+        ctx.strokeStyle = '#2c1810';
+        ctx.lineWidth = 1.8 * z;
+        ctx.beginPath(); ctx.roundRect(-24 * z, oy * z, 15 * z, 4.5 * z, 2 * z); ctx.fill(); ctx.stroke();
+      }
+      ctx.strokeStyle = '#ffe082';
+      ctx.lineWidth = 2 * z;
+      ctx.beginPath(); ctx.moveTo(-17 * z, -6 * z); ctx.lineTo(-17 * z, 8 * z); ctx.stroke();
+    } else if (boosterLv === 2) {
+      // Lv 2: Striped Firework Rockets with pointed nose cones
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.2 * z;
+      ctx.beginPath(); ctx.roundRect(-25 * z, -5 * z, 18 * z, 10 * z, 2 * z); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(-21 * z, -4.5 * z, 4 * z, 9 * z);
+      ctx.fillRect(-13 * z, -4.5 * z, 4 * z, 9 * z);
+      // Pointed nose cone
+      ctx.beginPath(); ctx.moveTo(-7 * z, -6 * z); ctx.lineTo(1 * z, 0); ctx.lineTo(-7 * z, 6 * z); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (boosterLv === 3) {
+      // Lv 3: Twin Riveted Steel Rockets with Hazard Stripes
+      ctx.fillStyle = '#90a4ae';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.2 * z;
+      ctx.beginPath(); ctx.roundRect(-26 * z, -6 * z, 20 * z, 12 * z, 3 * z); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd54f';
+      ctx.fillRect(-22 * z, -5 * z, 5 * z, 10 * z);
+      ctx.fillStyle = '#d32f2f';
+      ctx.beginPath(); ctx.moveTo(-6 * z, -6 * z); ctx.lineTo(1 * z, 0); ctx.lineTo(-6 * z, 6 * z); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Flared nozzle
+      ctx.fillStyle = '#37474f';
+      ctx.beginPath(); ctx.moveTo(-26 * z, -4 * z); ctx.lineTo(-31 * z, -7 * z); ctx.lineTo(-31 * z, 7 * z); ctx.lineTo(-26 * z, 4 * z); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (boosterLv === 4) {
+      // Lv 4: Retro-Chrome Twin-Turbine Turbo Jetpack
+      const jg = ctx.createLinearGradient(-28 * z, -8 * z, -28 * z, 8 * z);
+      jg.addColorStop(0, '#eceff1');
+      jg.addColorStop(0.5, '#90a4ae');
+      jg.addColorStop(1, '#546e7a');
+      ctx.fillStyle = jg;
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.3 * z;
+      ctx.beginPath(); ctx.roundRect(-27 * z, -7 * z, 22 * z, 14 * z, 6 * z); ctx.fill(); ctx.stroke();
+      // Brass pressure gauge + orange stripe
+      ctx.fillStyle = '#ff6f00';
+      ctx.fillRect(-19 * z, -6.5 * z, 5 * z, 13 * z);
+      ctx.fillStyle = '#fff9c4';
+      ctx.beginPath(); ctx.arc(-11 * z, 0, 3.2 * z, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Nozzle bell
+      ctx.fillStyle = '#263238';
+      ctx.beginPath(); ctx.moveTo(-27 * z, -5 * z); ctx.lineTo(-33 * z, -8 * z); ctx.lineTo(-33 * z, 8 * z); ctx.lineTo(-27 * z, 5 * z); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (boosterLv >= 5) {
+      // Lv 5: Orbital Plasma Space Thruster with Gold Foil & Glowing Ion Core!
+      ctx.fillStyle = '#f5f6fa';
+      ctx.strokeStyle = '#2c1810';
+      ctx.lineWidth = 2.4 * z;
+      ctx.beginPath(); ctx.roundRect(-28 * z, -8 * z, 24 * z, 16 * z, 6 * z); ctx.fill(); ctx.stroke();
+      // Gold foil ring
+      ctx.fillStyle = '#ffb300';
+      ctx.fillRect(-20 * z, -7.5 * z, 6 * z, 15 * z);
+      // Glowing cyan plasma window
+      ctx.fillStyle = '#00e5ff';
+      ctx.beginPath(); ctx.roundRect(-12 * z, -3.5 * z, 6 * z, 7 * z, 2 * z); ctx.fill();
+      // Wide orbital bell nozzle
+      ctx.fillStyle = '#37474f';
+      ctx.beginPath(); ctx.moveTo(-28 * z, -6 * z); ctx.lineTo(-36 * z, -10 * z); ctx.lineTo(-36 * z, 10 * z); ctx.lineTo(-28 * z, 6 * z); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+
+    // Active Flame / Plasma Exhaust Plume
+    if (isBoosting) {
+      const nozX = boosterLv >= 5 ? -36 * z : boosterLv >= 3 ? -31 * z : -25 * z;
+      const flicker = 0.8 + Math.random() * 0.45;
+      const plumeLen = (24 + boosterLv * 7) * z * flicker;
+      const isPlasma = boosterLv >= 5;
+
+      ctx.fillStyle = isPlasma ? 'rgba(0, 229, 255, 0.85)' : '#ff6f00';
+      ctx.beginPath();
+      ctx.moveTo(nozX, -6 * z);
+      ctx.quadraticCurveTo(nozX - plumeLen * 0.55, -8 * z, nozX - plumeLen, 0);
+      ctx.quadraticCurveTo(nozX - plumeLen * 0.55, 8 * z, nozX, 6 * z);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = isPlasma ? '#ffffff' : '#fff59d';
+      ctx.beginPath();
+      ctx.moveTo(nozX, -3 * z);
+      ctx.lineTo(nozX - plumeLen * 0.62, 0);
+      ctx.lineTo(nozX, 3 * z);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1178,12 +1955,22 @@ export class Renderer {
     ctx.save();
     for (const p of this.particles) {
       const sp = this.worldToScreen(p.x, p.y);
-      const alpha = Math.max(0, p.life / p.maxLife);
+      const alpha = clamp01(p.life / p.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, p.size * this.zoom * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
-      ctx.fill();
+      if (p.kind === 'feather') {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(p.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * this.zoom * 1.1, p.size * this.zoom * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, p.size * this.zoom * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

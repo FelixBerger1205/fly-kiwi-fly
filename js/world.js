@@ -27,20 +27,23 @@ export class World {
     this.items = [];
     this.clouds = [];
     this.stars = [];
+    this.shootingStars = [];
     this.generatedUntilX = 0;
+    this.spaceGenUntilX = 0;
     this.time = 0;
     this._initStars();
   }
 
   _initStars() {
     this.stars = [];
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 165; i++) {
       this.stars.push({
-        rx: Math.random(),       // normalized screen X
-        ry: Math.random() * 0.85, // normalized screen Y
-        size: 1 + Math.random() * 2.2,
+        rx: Math.random(),
+        ry: Math.random(),
+        size: 0.9 + Math.random() * 2.3,
         twinkle: Math.random() * Math.PI * 2,
-        speed: 1.5 + Math.random() * 2.5
+        speed: 1.3 + Math.random() * 2.8,
+        tint: i % 7 === 0 ? '#ffe8a3' : i % 5 === 0 ? '#bae6ff' : '#ffffff'
       });
     }
   }
@@ -48,33 +51,33 @@ export class World {
   reset(hasBooster = false) {
     this.items = [];
     this.clouds = [];
+    this.shootingStars = [];
     this.generatedUntilX = 20;
+    this.spaceGenUntilX = 20;
     this.hasBooster = hasBooster;
     this.time = 0;
 
-    // Seed initial clouds
-    for (let cx = -30; cx < 450; cx += 45 + Math.random() * 40) {
+    for (let cx = -30; cx < 460; cx += 42 + Math.random() * 38) {
       this.clouds.push({
         x: cx,
-        y: 35 + Math.random() * 240,
-        scale: 0.7 + Math.random() * 1.1,
-        speed: 0.5 + Math.random() * 1.2
+        y: 35 + Math.random() * 255,
+        scale: 0.75 + Math.random() * 1.15,
+        speed: 0.5 + Math.random() * 1.1
       });
     }
 
-    this.ensureGenerated(260);
+    this.ensureGenerated(260, 40);
   }
 
-  ensureGenerated(targetX) {
-    // Generate pickups & sky obstacles in chunks ahead of the kiwi
+  ensureGenerated(targetX, kiwiY = 40) {
     while (this.generatedUntilX < targetX) {
       const startX = this.generatedUntilX;
       const chunkLen = 95;
       const distScale = 1 + Math.min(3.5, startX / 2500);
 
-      // 1) Cash bags along low & mid altitudes (arcing trails!)
+      // 1) Cash bags along low & mid altitudes
       const cashArcX = startX + 18 + Math.random() * 24;
-      const cashArcY = 14 + Math.random() * 75;
+      const cashArcY = 14 + Math.random() * 82;
       const arcCount = 3;
       const val = Math.round((12 + startX * 0.008) / 5) * 5;
       for (let i = 0; i < arcCount; i++) {
@@ -82,99 +85,138 @@ export class World {
           type: 'cash',
           x: cashArcX + i * 11,
           y: cashArcY + Math.sin((i / (arcCount - 1)) * Math.PI) * 9,
-          radius: 3.0,
+          radius: 3.1,
           value: Math.max(10, val),
           collected: false,
           bobOffset: Math.random() * Math.PI * 2
         });
       }
 
-      // 2) High-altitude cash or updraft ring
+      // 2) Updraft thermal swirl
       if (Math.random() < 0.78) {
         this.items.push({
           type: 'updraft',
           x: startX + 30 + Math.random() * 55,
-          y: 20 + Math.random() * 145,
-          radius: 4.8,
+          y: 22 + Math.random() * 155,
+          radius: 4.9,
           collected: false,
           bobOffset: Math.random() * Math.PI * 2
         });
       }
 
-      // 3) Hot-air balloon (fun bounce pad in the sky!)
+      // 3) Hot-air balloon (bounce pad!)
       if (Math.random() < 0.58) {
-        const colors = ['#ff5252', '#ffab00', '#29b6f6', '#ab47bc', '#26a69a'];
+        const palettes = [
+          ['#ff5252', '#ffe066'],
+          ['#29b6f6', '#ffffff'],
+          ['#ab47bc', '#ffca28'],
+          ['#26a69a', '#fff59d'],
+          ['#ff7043', '#4fc3f7']
+        ];
+        const pal = palettes[Math.floor(Math.random() * palettes.length)];
         this.items.push({
           type: 'balloon',
           x: startX + 45 + Math.random() * 45,
-          y: 16 + Math.random() * 95,
-          radius: 4.4,
-          value: Math.round(25 * distScale / 5) * 5,
-          color: colors[Math.floor(Math.random() * colors.length)],
+          y: 18 + Math.random() * 110,
+          radius: 4.5,
+          value: Math.round((25 * distScale) / 5) * 5,
+          color: pal[0],
+          stripe: pal[1],
           collected: false,
           bobOffset: Math.random() * Math.PI * 2
         });
       }
 
-      // 4) Fuel cans (especially helpful once booster is bought)
+      // 4) Fuel cans in lower/mid sky
       if (Math.random() < (this.hasBooster ? 0.62 : 0.25)) {
         this.items.push({
           type: 'fuel',
           x: startX + 22 + Math.random() * 65,
-          y: 25 + Math.random() * 210,
-          radius: 3.4,
+          y: 28 + Math.random() * 240,
+          radius: 3.5,
           collected: false,
           bobOffset: Math.random() * Math.PI * 2
         });
       }
 
-      // 5) Stratosphere & Outer Space golden stars + space fuel!
-      if (Math.random() < 0.85) {
-        this.items.push({
-          type: 'star',
-          x: startX + 20 + Math.random() * 65,
-          y: 340 + Math.random() * 480,
-          radius: 4.2,
-          value: Math.round((55 * distScale) / 5) * 5,
-          collected: false,
-          bobOffset: Math.random() * Math.PI * 2
-        });
-      }
-      if (Math.random() < 0.45) {
-        this.items.push({
-          type: 'fuel',
-          x: startX + 40 + Math.random() * 50,
-          y: 380 + Math.random() * 420,
-          radius: 3.8,
-          collected: false,
-          bobOffset: Math.random() * Math.PI * 2
-        });
-      }
-
-      // 6) Clouds ahead
+      // 5) Clouds (only in troposphere up to ~310m)
       for (let c = 0; c < 2; c++) {
         this.clouds.push({
           x: startX + Math.random() * chunkLen,
           y: 35 + Math.random() * 265,
-          scale: 0.75 + Math.random() * 1.15,
+          scale: 0.75 + Math.random() * 1.2,
           speed: 0.4 + Math.random() * 1.0
         });
       }
 
       this.generatedUntilX += chunkLen;
     }
+
+    // Dynamic High-Altitude / Outer Space Stars & Space Fuel at ANY height (no ceiling!)
+    if (kiwiY > 360) {
+      if (this.spaceGenUntilX < targetX - 300) {
+        this.spaceGenUntilX = targetX - 100;
+      }
+      while (this.spaceGenUntilX < targetX) {
+        const sx = this.spaceGenUntilX;
+        const distScale = 1 + Math.min(4.0, sx / 2200);
+        const bandBase = Math.max(420, kiwiY - 90);
+        const starVal = Math.round(((65 + kiwiY * 0.03) * distScale) / 5) * 5;
+
+        this.items.push({
+          type: 'star',
+          x: sx + 20 + Math.random() * 65,
+          y: bandBase + Math.random() * 240,
+          radius: 4.3,
+          value: starVal,
+          collected: false,
+          bobOffset: Math.random() * Math.PI * 2
+        });
+
+        if (Math.random() < 0.52) {
+          this.items.push({
+            type: 'fuel',
+            x: sx + 35 + Math.random() * 55,
+            y: bandBase + Math.random() * 220,
+            radius: 3.9,
+            collected: false,
+            bobOffset: Math.random() * Math.PI * 2
+          });
+        }
+
+        this.spaceGenUntilX += 90;
+      }
+    }
   }
 
-  update(dt, kiwiX) {
+  update(dt, kiwiX, kiwiY = 40) {
     this.time += dt;
-    this.ensureGenerated(kiwiX + 340);
+    this.ensureGenerated(kiwiX + 340, kiwiY);
 
-    // Prune items far behind camera to keep memory tiny & 60 FPS steady
+    // Occasional shooting stars in upper stratosphere / space
+    if (kiwiY > PHYSICS.SPACE_START_ALT && Math.random() < dt * 0.65) {
+      this.shootingStars.push({
+        rx: 0.25 + Math.random() * 0.75,
+        ry: 0.05 + Math.random() * 0.45,
+        vx: -0.45 - Math.random() * 0.35,
+        vy: 0.16 + Math.random() * 0.14,
+        life: 0.65,
+        maxLife: 0.65
+      });
+    }
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const s = this.shootingStars[i];
+      s.life -= dt;
+      s.rx += s.vx * dt;
+      s.ry += s.vy * dt;
+      if (s.life <= 0) this.shootingStars.splice(i, 1);
+    }
+
     const cutoffX = kiwiX - 180;
-    if (this.items.length > 160) {
+    if (this.items.length > 180) {
       this.items = this.items.filter((it) => !it.collected && it.x > cutoffX);
     }
-    if (this.clouds.length > 70) {
+    if (this.clouds.length > 75) {
       this.clouds = this.clouds.filter((c) => c.x > cutoffX - 100);
     }
   }
@@ -219,9 +261,9 @@ export function evaluateAchievements(save, summary) {
   check('loop_3', summary && summary.loops >= 3);
   check('balloon_hop', summary && summary.hitBalloon);
   check('fuel_saver', summary && summary.collectedFuel);
-  check('cloud_nine', save.bestAltitude >= 200 || (summary && summary.maxAltitude >= 200));
-  check('stratosphere', save.bestAltitude >= 400 || (summary && summary.maxAltitude >= 400));
-  check('outer_space', save.bestAltitude >= PHYSICS.OUTER_SPACE_ALT || (summary && summary.enteredSpace));
+  check('cloud_nine', save.bestAltitude >= 250 || (summary && summary.maxAltitude >= 250));
+  check('stratosphere', save.bestAltitude >= 600 || (summary && summary.maxAltitude >= 600));
+  check('outer_space', save.bestAltitude >= 1200 || (summary && summary.enteredSpace));
   check('supersonic', summary && summary.maxSpeed >= 110);
   check('australia', save.countriesReached.includes('australia'));
   check('europe', save.countriesReached.includes('europe'));
